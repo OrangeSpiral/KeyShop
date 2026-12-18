@@ -1,0 +1,13 @@
+-- Undo 000001. CASCADE drops everything inside the schemas: only run this
+-- against a database you mean to wipe.
+DROP SCHEMA IF EXISTS homepage CASCADE;
+DROP SCHEMA IF EXISTS analytics CASCADE;
+DROP SCHEMA IF EXISTS promo CASCADE;
+DROP SCHEMA IF EXISTS marketing CASCADE;
+DROP SCHEMA IF EXISTS identity CASCADE;
+DROP SCHEMA IF EXISTS commerce CASCADE;
+DROP SCHEMA IF EXISTS catalog CASCADE;
+
+DROP EXTENSION IF EXISTS citext;
+DROP EXTENSION IF EXISTS unaccent;
+DROP EXTENSION IF EXISTS pg_trgm;
