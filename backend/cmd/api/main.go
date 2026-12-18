@@ -1,0 +1,84 @@
+// Command api runs the marketplace HTTP API.
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"marketplace/internal/health"
+	"marketplace/internal/platform/config"
+	"marketplace/internal/platform/db"
+	"marketplace/internal/platform/httpx"
+)
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil)))
+	if err := run(); err != nil {
+		slog.Error("api stopped", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	// Stop cleanly on Ctrl+C locally, or SIGTERM when Render shuts us down.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	// Don't refuse to start if the DB is down: /api/health reports it instead.
+	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	if err := pool.Ping(pingCtx); err != nil {
+		slog.Warn("database not reachable yet", "err", err)
+	} else {
+		slog.Info("database connected")
+	}
+	cancel()
+
+	mux := http.NewServeMux()
+	mux.Handle("GET /api/health", health.Handler(pool, 2*time.Second))
+	mux.HandleFunc("/api/", httpx.NotFound)
+
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           httpx.Chain(mux, httpx.RequestID, httpx.Logger, httpx.Recover),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	serveErr := make(chan error, 1)
+	go func() {
+		slog.Info("listening", "addr", srv.Addr)
+		serveErr <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-serveErr:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	case <-ctx.Done():
+		slog.Info("shutting down")
+	}
+
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelShutdown()
+	return srv.Shutdown(shutdownCtx)
+}
