@@ -3,10 +3,12 @@
 #
 #   .\scripts\migrate.ps1                 # migrate DATABASE_URL up
 #   .\scripts\migrate.ps1 -Test           # migrate TEST_DATABASE_URL up
+#   .\scripts\migrate.ps1 -Prod           # migrate PROD_DATABASE_URL (Neon) up
 #   .\scripts\migrate.ps1 down 1          # roll back one step
 #   .\scripts\migrate.ps1 version
 param(
     [switch]$Test,
+    [switch]$Prod,
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$MigrateArgs = @('up')
 )
 $ErrorActionPreference = 'Stop'
@@ -22,7 +24,8 @@ foreach ($line in Get-Content $envFile) {
     $k, $v = $t.Split('=', 2)
     $vars[$k.Trim()] = $v.Trim().Trim('"', "'")
 }
-$key = if ($Test) { 'TEST_DATABASE_URL' } else { 'DATABASE_URL' }
+if ($Test -and $Prod) { throw 'Use -Test or -Prod, not both' }
+$key = if ($Test) { 'TEST_DATABASE_URL' } elseif ($Prod) { 'PROD_DATABASE_URL' } else { 'DATABASE_URL' }
 $url = [Environment]::GetEnvironmentVariable($key)
 if (-not $url) { $url = $vars[$key] }
 if (-not $url) { throw "$key is not set in .env" }

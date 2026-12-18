@@ -47,6 +47,7 @@ PowerShell syntax, one command per line:
 # backend (from backend/)
 .\scripts\migrate.ps1        # apply migrations to DATABASE_URL
 .\scripts\migrate.ps1 -Test  # same for TEST_DATABASE_URL
+.\scripts\migrate.ps1 -Prod  # same for PROD_DATABASE_URL (Neon): only when the user asks
 go run ./cmd/api             # API on :8080; GET /api/health
 go vet ./...
 go test ./...                # integration tests need TEST_DATABASE_URL; they skip without it
