@@ -1,0 +1,12 @@
+@import 'tailwindcss';
+@import './design/tokens.css';
+
+@layer base {
+  html {
+    background-color: var(--color-page);
+  }
+  body {
+    @apply bg-page font-sans text-fg antialiased;
+    min-height: 100vh;
+  }
+}
