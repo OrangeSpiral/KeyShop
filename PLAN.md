@@ -28,14 +28,14 @@ So the plan picks **three features to go deep on** and keeps the rest solid but 
 |---|---|---|
 | Frontend | **React 19 + TypeScript + Vite** | Required (TS preferred). Vite builds fast and deploys as static files. |
 | Routing / data | React Router, TanStack Query | URL-driven filters; caching and loading/error states without hand-rolling them. |
-| Styling | Tailwind CSS with design tokens taken from eneba.com (colors, radius, spacing, font) | Fast to match a reference design; tokens live in one config file. |
-| Backend | **Go, kept simple**: standard `net/http` (Go 1.22+ method/path patterns; chi only if middleware gets messy), **pgx** with hand-written SQL, plain `.sql` migration files applied with golang-migrate | No frameworks or ORM, so every line can be explained. Single small binary that starts in milliseconds. |
+| Styling | Tailwind CSS v4. Design tokens measured from eneba.com (colors, type, spacing, Metropolis font) live in `frontend/src/design/tokens.css` as a Tailwind `@theme` block | Fast to match a reference design. Tailwind v4 reads its theme from CSS, so one CSS file is the single source of tokens. |
+| Backend | **Go, kept simple**: standard `net/http` (Go 1.22+ method/path patterns; chi only if middleware gets messy), **pgx** with hand-written SQL, plain `.sql` migration files applied with the golang-migrate CLI (`backend/scripts/migrate.ps1` reads `.env`) | No frameworks or ORM, so every line can be explained. Single small binary that starts in milliseconds. |
 | API style | **REST + JSON** | Simpler to build, debug and explain in 7 days. |
 | Database | **PostgreSQL** (Neon free tier) | `pg_trgm` gives typo-tolerant search with no extra service. Neon's free tier doesn't expire. |
 | Payments | **Simulated provider** (`FakeProvider`) behind a `PaymentProvider` interface. Stripe test mode is a stretch goal only. | No external dependency; the interface leaves room for Stripe later without touching checkout logic. |
 | Images | **Placeholders**, a `cover_url` per product | Seed URLs point to a backend endpoint that renders an SVG (gradient + title). No third-party image host and no copyright issues; swapping in real art means changing the URL. |
-| Hosting | Frontend on **Vercel**, API on **Render** (Docker, free), DB on **Neon** | All free. Vercel rewrites `/api/*` to Render, so the browser sees one origin and the cookies stay simple. |
-| Local dev | Local Postgres (Docker or a native install) or a Neon dev branch; plain `go` / `npm` commands, no Makefile | `make` isn't available on Windows by default. |
+| Hosting | Frontend on **Vercel**, API on **Render** (native Go runtime, free), DB on **Neon** | All free. Render builds with `go build`, so no Dockerfile is needed (and Docker isn't installed locally to test one). Vercel rewrites `/api/*` to Render, so the browser sees one origin and the cookies stay simple. |
+| Local dev | Native PostgreSQL 19 on Windows (databases `eneba` and `eneba_test`); plain `go` / `npm` commands, no Makefile or Docker | `make` and Docker aren't installed. |
 
 ---
 
@@ -155,7 +155,9 @@ Render's free tier sleeps after ~15 minutes idle, and the first request can take
 a minute. A visitor, or an evaluator, could easily think the site is broken. Mitigations:
 
 1. **Wake early.** The SPA calls `GET /api/health` as soon as it loads, before the user does
-   anything, so the wake-up starts right away.
+   anything, so the wake-up starts right away. Health always answers `200` while the process
+   is up (so Render's health check passes) with `{ status, db: "ok" | "unavailable" }`. The
+   frontend counts the server as up only when `db` is `ok`, which also covers Neon resuming.
 2. **Say what's happening.** If `/api/health` hasn't answered within **3 s**, a full-width
    banner says *"Waking up the server. Free hosting sleeps when idle, so the first load can
    take up to a minute."* It shows a spinner and the seconds elapsed. Pages render their
@@ -321,7 +323,7 @@ Errors use a consistent `{ error: { code, message } }` format. Request IDs are l
 ```
 frontend/src/
   app/            router, providers, layout (header with global search, footer), WakeUpBanner
-  design/         tokens.ts, Button, Badge, PriceTag, ProductCard, Skeleton
+  design/         tokens.css, Button, Badge, PriceTag, ProductCard, Skeleton
   features/
     homepage/     BlockRenderer + one component per block type
     catalog/      StorePage, FiltersSidebar (URL-synced), SortSelect, Pagination
@@ -335,8 +337,8 @@ frontend/src/
 ```
 
 **Styling and branding:** Eneba's look, with our own name and logo (working name TBD).
-Pull colors, fonts, radii and spacing from eneba.com with browser devtools into `tokens.ts` /
-`tailwind.config`, and build the components to match. The footer on every page says the site
+Colors, fonts, radii and spacing were measured from eneba.com's computed styles into
+`src/design/tokens.css`, and the components are built to match. The footer on every page says the site
 is a demo and not affiliated with Eneba. It's responsive, with the header search collapsing on mobile.
 
 ---
@@ -350,6 +352,7 @@ is a demo and not affiliated with Eneba. It's responsive, with the header search
   cmd/seed           seed data generator
   internal/{catalog,search,homepage,auth,checkout,payment,orders,platform/http,platform/db}
   migrations/        SQL migrations (one schema per module)
+  scripts/migrate.ps1  runs golang-migrate with the URL from .env
 /README.md           setup, architecture, scope justification, AI usage notes, cold-start note
 /docs/chat-log.md    exported agent conversations (a required deliverable)
 /PLAN.md, /CLAUDE.md
@@ -421,3 +424,7 @@ background jobs.
 | 2026-12-17 | Facet counts for platform and region only |
 | 2026-12-17 | Auth moves to day 4, next to the homepage |
 | 2026-12-17 | Cold-start mitigation: early health ping, "waking up" banner, retry with backoff, README note |
+| 2026-12-18 | Render runs the API on its native Go runtime, not Docker (Docker isn't installed locally to test a Dockerfile) |
+| 2026-12-18 | Design tokens live in `tokens.css` (Tailwind v4 `@theme`), not `tokens.ts` |
+| 2026-12-18 | `/api/health` is always `200` with a `db` field; the frontend waits for `db: ok` |
+| 2026-12-18 | Local development uses a native PostgreSQL 19 install |

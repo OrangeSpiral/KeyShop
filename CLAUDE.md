@@ -18,37 +18,43 @@ An Eneba-style digital key marketplace, built as the Eneba Intern Assignment 202
 
 ## Stack
 
-- **Frontend:** React + TypeScript (strict) + Vite, React Router, TanStack Query, Tailwind → Vercel
-- **Backend:** Go, `net/http` (1.22+ routing patterns), pgx, hand-written SQL, golang-migrate → Render (Docker)
+- **Frontend:** React + TypeScript (strict) + Vite, Tailwind v4, Vitest, oxlint (React Router and TanStack Query when needed) → Vercel
+- **Backend:** Go, `net/http` (1.22+ routing patterns), pgx, hand-written SQL, golang-migrate CLI → Render (native Go runtime, no Docker)
 - **Database:** PostgreSQL with `pg_trgm` + `unaccent` → Neon
 - **Payments:** simulated `FakeProvider` behind a `PaymentProvider` interface (Stripe test mode is a stretch goal)
 
 ## Layout
 
 ```
-frontend/   React app (features/<name>/, design/ for tokens and shared components, api/ for the fetch client)
-backend/    cmd/api, cmd/seed, internal/<module>/, migrations/
+frontend/   React app: app/ (shell, wake-up banner), api/ (fetch client, wake logic),
+            design/ (tokens.css + shared components), features/<name>/
+backend/    cmd/api, cmd/seed, internal/<module>/, internal/platform/ (config, db, httpx),
+            migrations/, scripts/migrate.ps1
 docs/       chat-log.md (required deliverable)
 ```
 
 ## Run and test
 
-Prerequisites: Go 1.22+, Node 24+, PostgreSQL 16+ (local or a Neon dev branch).
-Copy `.env.example` to `.env` and set `DATABASE_URL`. There's no Makefile (`make` isn't on Windows by default).
+Prerequisites: Go 1.27 (see `backend/go.mod`), Node 24+, PostgreSQL 19 installed natively
+(databases `eneba` and `eneba_test`), and the golang-migrate CLI (`go install -tags postgres
+github.com/golang-migrate/migrate/v4/cmd/migrate@latest`). No Docker, no Makefile.
+Copy `.env.example` to `.env` at the repo root. The user fills in the passwords: **never ask for
+them, print them or put them in a command line.** The API and `migrate.ps1` read `.env` themselves.
 
 PowerShell syntax, one command per line:
 
 ```
 # backend (from backend/)
-migrate -path migrations -database $env:DATABASE_URL up
-go run ./cmd/seed
-go run ./cmd/api
+.\scripts\migrate.ps1        # apply migrations to DATABASE_URL
+.\scripts\migrate.ps1 -Test  # same for TEST_DATABASE_URL
+go run ./cmd/api             # API on :8080; GET /api/health
 go vet ./...
 go test ./...                # integration tests need TEST_DATABASE_URL; they skip without it
+# go run ./cmd/seed          (not built yet)
 
 # frontend (from frontend/)
 npm install
-npm run dev                  # proxies /api to the local backend
+npm run dev                  # http://localhost:5173, proxies /api to :8080
 npm run typecheck
 npm run lint
 npm test
@@ -73,7 +79,9 @@ Keep this section up to date when commands change.
 - `strict` mode, no `any`. API response types live in `api/`.
 - Server state goes through TanStack Query. Store filters and search live in the URL query string.
 - The frontend never hardcodes content (products, banners, deals). It only renders what the API returns.
-- Colors, spacing and radii come from the design tokens. No one-off hex values in components.
+- Colors, type sizes, spacing and radii come from `src/design/tokens.css` (Tailwind `@theme`,
+  measured from eneba.com). No hex values or arbitrary values like `h-[50px]` in components:
+  add a token instead.
 
 **General**
 - Secrets only in `.env` (gitignored). Add every new variable to `.env.example`.
