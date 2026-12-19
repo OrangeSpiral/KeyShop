@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"marketplace/internal/analytics"
+	"marketplace/internal/auth"
 	"marketplace/internal/catalog"
 	"marketplace/internal/health"
 	"marketplace/internal/homepage"
@@ -71,6 +72,10 @@ func run() error {
 	mux.Handle("GET /api/products/{slug}", catalog.ProductHandler(pool))
 	mux.Handle("GET /api/search/suggest", catalog.SuggestHandler(pool))
 	mux.Handle("GET /api/covers/{file}", catalog.CoverHandler(pool))
+	mux.Handle("POST /api/auth/register", auth.RegisterHandler(pool))
+	mux.Handle("POST /api/auth/login", auth.LoginHandler(pool))
+	mux.Handle("POST /api/auth/logout", auth.LogoutHandler(pool))
+	mux.Handle("GET /api/auth/me", auth.Require(pool, auth.MeHandler))
 	mux.HandleFunc("/api/", httpx.NotFound)
 
 	srv := &http.Server{
