@@ -1,8 +1,9 @@
 # How the store works
 
 What happens between ticking a filter and seeing the products, as the code was on 2026-12-19
-(day 3). The example used in the first part: you are on `/store` and tick **Xbox**.
-After that come [search](#how-search-works) and [the product page](#how-the-product-page-works).
+(day 4). The example used in the first part: you are on `/store` and tick **Xbox**.
+After that come [search](#how-search-works), [the product page](#how-the-product-page-works),
+[the homepage](#how-the-homepage-works) and [accounts](#how-accounts-work).
 
 ## The short version
 
@@ -72,7 +73,7 @@ Render, where the Go API runs. On your computer, Vite does the same job.
 **6. The right function is picked.**
 [main.go](../backend/cmd/api/main.go)
 
-The line `mux.Handle("GET /api/products", catalog.ListHandler(pool))` says which code answers
+The line `mux.Handle("GET /api/products", catalog.ListHandler(pool, sales))` says which code answers
 this address. Every request first passes through small helpers that give it an ID, log it and
 catch crashes ([httpx.go](../backend/internal/platform/httpx/httpx.go)).
 
@@ -123,6 +124,10 @@ separately from the SQL, so nothing typed into a URL can ever run as SQL.
 `listSQL` then sorts the result and takes one page: `LIMIT 24 OFFSET 0`. Page 2 would be
 `OFFSET 24`, meaning "skip the first 24".
 
+For the sort "Most popular", the catalog doesn't know what sells: that is the `analytics` module's
+data. `ListHandler` asks that module for the product IDs, most sold first, and `listSQL` puts the
+products in the order of that list. "Best match" works the same way, with the list from the search.
+
 ### Back in the browser
 
 **10. The cards are drawn.**
@@ -147,7 +152,7 @@ Example: you type `eldn ring`, with a letter missing.
 
 ### Finding the products
 
-[search.go](../backend/internal/catalog/search.go), `searchSQL`
+[search.go](../backend/internal/catalog/search.go), `findIDs` and `searchSQL`
 
 Postgres cuts every word into groups of three letters, called **trigrams**. "elden" has `eld`,
 `lde`, `den` and a few for the start and end of the word. "eldn" shares some of those, and "ring"
@@ -164,6 +169,25 @@ shares all of its own. So the two texts still look alike, even though they aren'
    matching whole title. The last one puts "Elden Ring" above "Elden Ring: Shadow of the Erdtree".
 
 The result is only a list of product IDs, best first.
+
+### Words that aren't in the title
+
+[search.go](../backend/internal/catalog/search.go), `Search` and `splitPlatforms`
+
+Example: "hades steam key". Compared as it is, less than 60% of it looks like "Hades", so it would
+find nothing. Before searching, `splitPlatforms` goes through the words:
+
+1. "steam" is in the list `platformWords`, so it becomes the platform filter.
+2. "key" is in the list `extraWords`, so it is dropped.
+3. "hades" is what is left, and that is searched for.
+
+The API's answer then has an extra field, `searchedAs: { text: "hades", platforms: ["steam"] }`.
+[StorePage.tsx](../frontend/src/features/catalog/StorePage.tsx) sees it and changes the URL to
+`/search?q=hades&platform=steam`. The filter is in the URL like any other one, so the Steam box is
+ticked and you can untick it.
+
+Without a platform word ("gta 5 key"), the search first runs as typed. Only if that finds nothing
+is it tried again without the extra words.
 
 ### The results page
 
@@ -183,7 +207,8 @@ match" puts the products in the order of that list.
 
 While you type, the bar waits until you stop for 200 ms and then asks
 `/api/search/suggest?q=eldn+ring`. The API runs the same search, but returns one row per game and at
-most 6. The row opens the Global version, or the cheapest if there is none.
+most 6. The row opens the Global version, or the cheapest if there is none. A platform word filters
+here too.
 
 ## How the product page works
 
@@ -200,6 +225,88 @@ name. The page asks for `/api/products/elden-ring-steam-global`, and `Get` runs 
 | `versionsSQL` | Products with the same title on other platforms and in other regions |
 
 There is no "Add to cart" or stock yet. Those come with the keys table on day 5.
+
+## How the homepage works
+
+The frontend doesn't know what is on the homepage. It asks `GET /api/homepage` and draws what comes
+back: a list of **blocks**, each with a type, a title and data.
+
+### In the Go API
+
+[homepage.go](../backend/internal/homepage/homepage.go)
+
+1. `loadLayout` reads the table `homepage.homepage_layout`: which blocks are on, and in what order.
+2. `fetchBlocks` starts all blocks **at the same time**, each in its own goroutine. Each block type
+   has a **provider**, a module that knows how to fill it:
+
+   | Block | Provider | Where the data comes from |
+   |---|---|---|
+   | `hero_banner` | [marketing](../backend/internal/marketing/banners.go) | Banners that are active now |
+   | `deals` | [promo](../backend/internal/promo/deals.go) | Discounts that haven't ended |
+   | `best_sellers` | [analytics](../backend/internal/analytics/sales.go) | The sales counter |
+
+3. `fetchBlock` waits at most 300 ms for a provider. If it is too slow, fails or crashes, that is
+   logged and the block is left out. The rest of the page still works.
+
+`promo` and `analytics` only store IDs. They get titles and prices from the catalog through
+[reader.go](../backend/internal/catalog/reader.go), because a module may not read another module's
+tables. [main.go](../backend/cmd/api/main.go) connects them.
+
+An offer's price is always what you pay. A deal only stores "25% off until Friday", and the
+crossed-out price is calculated back from that (`oldPrice`).
+
+### In the browser
+
+[BlockRenderer.tsx](../frontend/src/features/homepage/BlockRenderer.tsx) picks a component by the
+block's type. It skips a type it doesn't know, so the API can get new blocks before the frontend does.
+
+### Try it
+
+Run this on your local database and reload the page. No code changes, no restart:
+
+```sql
+UPDATE homepage.homepage_layout SET enabled = false WHERE block_type = 'deals';
+UPDATE homepage.homepage_layout SET position = 5 WHERE block_type = 'best_sellers';
+```
+
+`go run ./cmd/seed` puts everything back.
+
+## How accounts work
+
+### Signing in
+
+[http.go](../backend/internal/auth/http.go) and [auth.go](../backend/internal/auth/auth.go)
+
+1. The login form sends the email and password to `POST /api/auth/login`.
+2. `checkLogin` gets the user and checks the password (see below). If it is wrong, the answer is
+   "Wrong email address or password", without saying which.
+3. `startSession` makes a random **token**. The browser gets it in a cookie, and the database stores
+   its hash with the user's ID and an end date, 30 days later.
+4. The browser sends that cookie along with every request. `Require` looks up the token, and the
+   handler behind it knows who is asking. Without a valid session the answer is `401`.
+
+Registering does the same after creating the user. Logging out deletes the session's row, so a copied
+cookie stops working too.
+
+### Passwords
+
+[password.go](../backend/internal/auth/password.go)
+
+The password itself is never stored, only an **Argon2id** hash of it. You can't turn a hash back into
+the password. To check a login, the typed password is hashed the same way and the two are compared.
+Argon2id is slow and uses a lot of memory on purpose: you don't notice that in one login, but it makes
+trying millions of passwords expensive. The random **salt** gives two people with the same password
+different hashes.
+
+### Coming back to the right page
+
+[ProtectedRoute.tsx](../frontend/src/features/auth/ProtectedRoute.tsx) and
+[nextPath.ts](../frontend/src/features/auth/nextPath.ts)
+
+`/account` is inside a `ProtectedRoute`. If you aren't signed in, it sends you to
+`/login?next=%2Faccount`. [AuthPage.tsx](../frontend/src/features/auth/AuthPage.tsx) sends you to
+`next` as soon as there is a user. `nextPath` only accepts paths on our own site. Otherwise someone
+could share a link to our login page that leads to a fake site afterwards.
 
 ## Questions worth being able to answer
 
@@ -222,8 +329,26 @@ The same thing protects the suggestions: each answer is stored under its own tex
 Postgres fills it in from the title by itself, so the two can never be out of step.
 
 **What can't search find?**
-Long searches with extra words, such as "hades steam key". Less than 60% of that looks like
-"Hades". Searching for the title and ticking a platform works.
+Long searches with words we don't have in a list, such as "hades for my brother". Less than 60% of
+that looks like "Hades".
+
+**Why isn't "ea" a platform word?**
+It is part of titles. "EA Sports FC 26" would lose its Xbox and PlayStation versions.
+
+**Why one program with modules, and not a service per homepage block?**
+Each block already has its own data, and one that fails doesn't break the page. Separate services
+would add deploys and, on free hosting, a wake-up time for each of them. PLAN.md §3 says more.
+
+**Why is a session in the database, and not a signed token (JWT)?**
+A signed token stays valid until it expires, even after logging out. Deleting a row works right away.
+
+**Can JavaScript read the session cookie?**
+No, it is `HttpOnly`. So the page asks `GET /api/auth/me` who is signed in. A visitor who isn't gets a
+`401`, which the browser's console shows in red. That is normal.
+
+**What protects the account page?**
+The API, which checks the session on every request. `ProtectedRoute` only decides what to show:
+anyone can change the code that runs in their own browser.
 
 **Why does the sorting end with `id`?**
 Many products share a date or a price. Without a final tie-breaker, Postgres may order them
@@ -259,9 +384,16 @@ not one per letter.
 |---|---|
 | [catalog_test.go](../backend/internal/catalog/catalog_test.go) | Filters, counts, sorting and pages, against a real Postgres |
 | [search_test.go (catalog)](../backend/internal/catalog/search_test.go) | Order, nicknames, search with filters, one suggestion per game |
-| [search_test.go (seed)](../backend/cmd/seed/search_test.go) | The example searches in PLAN.md (S1, S2, S5), on the real demo catalog |
+| [search_test.go (seed)](../backend/cmd/seed/search_test.go) | The example searches in PLAN.md (S1, S2, S5, S7), on the real demo catalog |
 | [product_test.go](../backend/internal/catalog/product_test.go) | The product page's data, and the 404 |
 | [cover_test.go](../backend/internal/catalog/cover_test.go) | Covers are valid, and the same for every version of a game |
+| [homepage_test.go (homepage)](../backend/internal/homepage/homepage_test.go) | The layout decides; failing and slow blocks are left out (H1 to H5) |
+| [homepage_test.go (seed)](../backend/cmd/seed/homepage_test.go) | Every block of the demo homepage has content |
+| [banners_test.go](../backend/internal/marketing/banners_test.go), [deals_test.go](../backend/internal/promo/deals_test.go), [sales_test.go](../backend/internal/analytics/sales_test.go) | What each block contains, such as no ended deals (H7) |
+| [auth_test.go](../backend/internal/auth/auth_test.go) | Register, login, logout, expired sessions, bad input, and that nothing secret is stored as it is |
 | [storeQuery.test.ts](../frontend/src/features/catalog/storeQuery.test.ts) | Reading and building the URL, including bad values |
 | [moveSelection.test.ts](../frontend/src/features/search/moveSelection.test.ts) | The arrow keys in the suggestions |
 | [pageNumbers.test.ts](../frontend/src/features/catalog/pageNumbers.test.ts) | Which page numbers are shown |
+| [BlockRenderer.test.tsx](../frontend/src/features/homepage/BlockRenderer.test.tsx) | Known blocks are drawn, unknown ones skipped (H6) |
+| [formatTimeLeft.test.ts](../frontend/src/features/homepage/formatTimeLeft.test.ts) | The countdown's text |
+| [nextPath.test.ts](../frontend/src/features/auth/nextPath.test.ts) | Login returns to the right page, and never to another site |

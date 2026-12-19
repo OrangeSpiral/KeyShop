@@ -52,7 +52,7 @@ PowerShell syntax, one command per line:
 go run ./cmd/api             # API on :8080; GET /api/health
 go vet ./...
 go test ./...                # integration tests need TEST_DATABASE_URL; they skip without it
-go run ./cmd/seed            # clears and refills the catalog in DATABASE_URL
+go run ./cmd/seed            # clears and refills the catalog and homepage in DATABASE_URL
 go run ./cmd/seed -prod      # same for PROD_DATABASE_URL (Neon): only when the user asks. It asks for the
                              # database name; the user types that answer, never Claude
 

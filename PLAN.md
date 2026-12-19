@@ -1,6 +1,6 @@
 # Eneba Intern Assignment: Stack, Scope and Architecture Plan
 
-Status: decisions agreed 2026-12-17 (see §11). Days 1 to 3 built 2026-12-19.
+Status: decisions agreed 2026-12-17 (see §11). Days 1 to 4 built 2026-12-19.
 
 ---
 
@@ -297,10 +297,10 @@ commerce.payments  id, order_id, provider (fake|stripe), external_ref, status (p
 identity.users     id, email (unique, citext), password_hash, created_at
 identity.sessions  token_hash, user_id, expires_at
 
-marketing.banners       id, title, subtitle, image_url, cta_url, active_from, active_to, position
+marketing.banners       id, position, title, subtitle, image_url, cta_url, active_from, active_to
 promo.deals             offer_id, discount_pct, ends_at
 analytics.product_sales product_id, units_sold
-homepage.homepage_layout position, block_type, title, config, enabled
+homepage.homepage_layout id, position, block_type, title, config, enabled
 ```
 
 A product is one **platform + region listing** (e.g. "Elden Ring, Steam, Global"), as on
