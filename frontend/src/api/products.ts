@@ -17,6 +17,29 @@ export type Product = {
   offersCount: number
 }
 
+export type Offer = {
+  id: number
+  priceCents: number
+  currency: string
+  seller: { name: string; rating: number; salesCount: number }
+}
+
+// Everything the product page shows.
+export type ProductDetails = {
+  id: number
+  slug: string
+  title: string
+  platform: Platform
+  region: Region
+  type: ProductType
+  coverUrl: string
+  description: string
+  genres: string[]
+  releaseDate: string | null // YYYY-MM-DD
+  offers: Offer[] // cheapest first
+  versions: Product[] // the same title on other platforms and regions
+}
+
 export type FacetValue<T> = { value: T; count: number }
 
 export type ProductList = {
@@ -30,4 +53,14 @@ export type ProductList = {
 // query: the filters, sort and page as a query string, see storeQuery.ts.
 export function fetchProducts(query: string, signal?: AbortSignal): Promise<ProductList> {
   return getJSON<ProductList>(`/api/products?${query}`, signal)
+}
+
+export function fetchProduct(slug: string, signal?: AbortSignal): Promise<ProductDetails> {
+  return getJSON<ProductDetails>(`/api/products/${encodeURIComponent(slug)}`, signal)
+}
+
+// The rows of the search dropdown, best match first.
+export async function fetchSuggestions(text: string, signal?: AbortSignal): Promise<Product[]> {
+  const query = new URLSearchParams({ q: text })
+  return (await getJSON<{ items: Product[] }>(`/api/search/suggest?${query}`, signal)).items
 }

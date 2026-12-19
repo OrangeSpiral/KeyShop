@@ -24,3 +24,16 @@ export const typeNames: Record<ProductType, string> = {
   gift_card: 'Gift cards',
   subscription: 'Subscriptions',
 }
+
+// One colour per kind of region, so a region-locked key stands out.
+export const regionColors: Record<Region, string> = {
+  global: 'text-fg-soft',
+  eu: 'text-region-eu',
+  na: 'text-region-other',
+  latam: 'text-region-other',
+}
+
+// The API sends genres in lower case: "rpg", "action".
+export function genreLabel(genre: string): string {
+  return genre === 'rpg' ? 'RPG' : genre.charAt(0).toUpperCase() + genre.slice(1)
+}

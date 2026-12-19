@@ -1,6 +1,6 @@
 import type { FocusEvent, FormEvent } from 'react'
 import type { FacetValue, ProductList } from '../../api/products'
-import { platformNames, regionNames, typeNames } from '../../design/labels'
+import { genreLabel, platformNames, regionNames, typeNames } from '../../design/labels'
 import { parsePriceInput, type StoreQuery } from './storeQuery'
 
 type Props = {
@@ -58,11 +58,6 @@ function optionsFrom<T extends string>(
     label: names[value],
     count: facet && (facet.find((f) => f.value === value)?.count ?? 0),
   }))
-}
-
-// The API sends genres in lower case: "rpg", "action".
-function genreLabel(genre: string): string {
-  return genre === 'rpg' ? 'RPG' : genre.charAt(0).toUpperCase() + genre.slice(1)
 }
 
 type CheckboxGroupProps<T> = {

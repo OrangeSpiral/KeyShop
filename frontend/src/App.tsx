@@ -1,29 +1,47 @@
-import { Link, Navigate, Route, Routes } from 'react-router'
+import { useEffect } from 'react'
+import {
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigationType,
+  useSearchParams,
+} from 'react-router'
 import { BRAND_NAME } from './app/brand'
 import { useServerStatus } from './app/useServerStatus'
 import { WakeUpBanner } from './app/WakeUpBanner'
 import { StorePage } from './features/catalog/StorePage'
+import { parseStoreQuery } from './features/catalog/storeQuery'
+import { ProductPage } from './features/product/ProductPage'
+import { SearchBar } from './features/search/SearchBar'
 
 export default function App() {
   const { state, retry } = useServerStatus()
+  const serverUp = state.kind === 'up'
+  const searchText = parseStoreQuery(useSearchParams()[0]).q
+  useScrollToTop()
 
   return (
     <div className="flex min-h-screen flex-col">
       <WakeUpBanner state={state} onRetry={retry} />
 
       <header className="px-gutter">
-        <div className="mx-auto flex h-header max-w-page items-center">
+        <div className="mx-auto flex h-header max-w-page items-center gap-gutter">
           <Link to="/" className="text-logo font-extrabold tracking-tight">
             {BRAND_NAME}
             <span className="text-cta">.</span>
           </Link>
+          <SearchBar key={searchText} initialText={searchText} serverUp={serverUp} />
         </div>
       </header>
       <nav className="h-nav bg-nav" aria-label="Categories" />
 
       <main className="mx-auto w-full max-w-page flex-1 px-gutter py-10">
         <Routes>
-          <Route path="/store" element={<StorePage serverUp={state.kind === 'up'} />} />
+          <Route path="/store" element={<StorePage serverUp={serverUp} />} />
+          <Route path="/search" element={<StorePage serverUp={serverUp} />} />
+          <Route path="/products/:slug" element={<ProductPage serverUp={serverUp} />} />
           {/* Until the homepage exists (PLAN.md, day 4), "/" opens the store. */}
           <Route path="/" element={<Navigate to="/store" replace />} />
           <Route path="*" element={<NotFound />} />
@@ -38,6 +56,16 @@ export default function App() {
       </footer>
     </div>
   )
+}
+
+// A new page starts at the top. The browser only does this by itself for full
+// page loads. "POP" is Back or Forward, where it restores the old position.
+function useScrollToTop() {
+  const { pathname } = useLocation()
+  const navigationType = useNavigationType()
+  useEffect(() => {
+    if (navigationType !== 'POP') window.scrollTo(0, 0)
+  }, [pathname, navigationType])
 }
 
 function NotFound() {
