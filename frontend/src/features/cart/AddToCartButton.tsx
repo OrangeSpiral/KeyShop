@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import type { Offer } from '../../api/products'
-import { plainButton, yellowButton } from '../../design/buttons'
+import { outlineButton, plainButton } from '../../design/buttons'
 import { MAX_ITEMS } from './cart'
 import { addToCart, useCart } from './cartStore'
 
@@ -20,7 +20,7 @@ export function AddToCartButton({ offer }: { offer: Offer }) {
       type="button"
       onClick={() => addToCart(offer.id)}
       aria-label={`Add to cart, sold by ${offer.seller.name}`}
-      className={yellowButton}
+      className={outlineButton}
     >
       Add to cart
     </button>
