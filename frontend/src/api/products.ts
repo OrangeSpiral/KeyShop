@@ -48,6 +48,8 @@ export type ProductList = {
   pageSize: number
   facets: { platform: FacetValue<Platform>[]; region: FacetValue<Region>[] }
   genres: string[]
+  // Only there if a platform word in the search was used as a filter.
+  searchedAs?: { text: string; platforms: Platform[] }
 }
 
 // query: the filters, sort and page as a query string, see storeQuery.ts.

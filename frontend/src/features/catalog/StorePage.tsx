@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { fetchProducts, type Product } from '../../api/products'
 import { yellowButton } from '../../design/buttons'
@@ -36,6 +36,16 @@ export function StorePage({ serverUp }: { serverUp: boolean }) {
     enabled: serverUp,
     placeholderData: keepPreviousData, // keep showing the old results until the new ones arrive
   })
+
+  // For "hades steam", the API answers that it searched for "hades" on Steam. Put
+  // that in the URL, so the Steam box is ticked and can be unticked. "replace"
+  // keeps the first URL out of the history, or Back would lead here again.
+  const searchedAs = isPlaceholderData ? undefined : data?.searchedAs
+  const understoodUrl =
+    searchedAs && storeUrl({ ...query, q: searchedAs.text, platforms: searchedAs.platforms })
+  useEffect(() => {
+    if (understoodUrl) void navigate(understoodUrl, { replace: true })
+  }, [understoodUrl, navigate])
 
   // A changed filter or sort gives a different list, so go back to its first page.
   function change(changes: Partial<StoreQuery>) {
