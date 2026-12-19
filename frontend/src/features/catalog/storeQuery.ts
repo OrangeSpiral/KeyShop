@@ -5,8 +5,8 @@ export type Sort = 'relevance' | 'popular' | 'newest' | 'price_asc' | 'price_des
 
 export const sortNames: Record<Sort, string> = {
   relevance: 'Best match',
-  newest: 'Newest first',
   popular: 'Most popular',
+  newest: 'Newest first',
   price_asc: 'Price: low to high',
   price_desc: 'Price: high to low',
 }
@@ -31,7 +31,7 @@ const MAX_PAGE = 10_000
 export const MAX_SEARCH_LENGTH = 100
 
 function defaultSort(q: string): Sort {
-  return q === '' ? 'newest' : 'relevance'
+  return q === '' ? 'popular' : 'relevance'
 }
 
 // Reads the URL's query string. Anyone can edit a URL, so values we don't know
@@ -48,7 +48,7 @@ export function parseStoreQuery(params: URLSearchParams): StoreQuery {
     priceMin: wholeNumber(params.get('price_min'), 0, MAX_EUROS),
     priceMax: wholeNumber(params.get('price_max'), 0, MAX_EUROS),
     // "Best match" means nothing without a search.
-    sort: q === '' && sort === 'relevance' ? 'newest' : sort,
+    sort: q === '' && sort === 'relevance' ? defaultSort(q) : sort,
     page: wholeNumber(params.get('page'), 1, MAX_PAGE) ?? 1,
   }
 }

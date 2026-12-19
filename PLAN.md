@@ -33,7 +33,7 @@ So the plan picks **three features to go deep on** and keeps the rest solid but 
 | API style | **REST + JSON** | Simpler to build, debug and explain in 7 days. |
 | Database | **PostgreSQL** (Neon free tier) | `pg_trgm` gives typo-tolerant search with no extra service. Neon's free tier doesn't expire. |
 | Payments | **Simulated provider** (`FakeProvider`) behind a `PaymentProvider` interface. Stripe test mode is a stretch goal only. | No external dependency; the interface leaves room for Stripe later without touching checkout logic. |
-| Images | **Placeholders**, a `cover_url` per product | Seed URLs point to a backend endpoint that renders an SVG (gradient + title). No third-party image host and no copyright issues; swapping in real art means changing the URL. |
+| Images | **Placeholders**, a `cover_url` per product | Seed URLs point to a backend endpoint that renders an SVG (a simple drawing + title). No third-party image host and no copyright issues; swapping in real art means changing the URL. |
 | Hosting | Frontend on **Vercel**, API on **Render** (native Go runtime, free), DB on **Neon** | All free. Render builds with `go build`, so no Dockerfile is needed (and Docker isn't installed locally to test one). Vercel rewrites `/api/*` to Render, so the browser sees one origin and the cookies stay simple. |
 | Local dev | Native PostgreSQL 19 on Windows (databases `eneba` and `eneba_test`); plain `go` / `npm` commands, no Makefile or Docker | `make` and Docker aren't installed. |
 
@@ -327,7 +327,7 @@ GET  /api/products?q=&platform=&region=&type=&genre=&price_min=&price_max=&sort=
          searchedAs?: { text, platforms } }   only when q had a platform word that became a filter
      platform, region, type and genre can repeat (platform=steam&platform=xbox). Prices are whole euros.
      Each facet's counts ignore its own selection. sort=popular uses the sales counter.
-     The default sort is newest, or relevance ("Best match") when there is a q.
+     The default sort is popular, or relevance ("Best match") when there is a q.
      Anything invalid → 400
 GET  /api/products/{slug}              → product + offers (sorted by price, seller info)
                                          + the same title on other platforms and regions
@@ -354,13 +354,13 @@ Errors use a consistent `{ error: { code, message } }` format. Request IDs are l
 
 ```
 frontend/src/
-  app/            router, providers, layout (header with global search, footer), WakeUpBanner
-  design/         tokens.css, Button, Badge, PriceTag, ProductCard, Skeleton
+  app/            router, providers, layout (Header with global search, footer), WakeUpBanner
+  design/         tokens.css, buttons, Icon, labels, ProductCard, loading and error boxes
   features/
     homepage/     BlockRenderer + one component per block type
     catalog/      StorePage, FiltersSidebar (URL-synced), SortSelect, Pagination
     search/       SearchBar (autocomplete, keyboard nav); /search is the StorePage with a q
-    product/      ProductPage, OffersTable
+    product/      ProductPage, BuyBox, OffersList
     cart/         CartPage, AddToCartButton, cartStore (localStorage)
     checkout/     CheckoutPage, PaymentPage (simulated)
     auth/         LoginPage, RegisterPage, ProtectedRoute, useAuth
@@ -480,3 +480,4 @@ background jobs.
 | 2026-12-19 | The cart is a page, `/cart`, not a drawer. The order page also shows the result of a payment |
 | 2026-12-19 | Key encryption (C11) is built on day 5 with the rest of key delivery, not on day 6 |
 | 2026-12-19 | Seeding again also deletes all keys and orders. Accounts stay |
+| 2026-12-19 | The store's default sort is "Most popular", as on eneba.com, not "newest": newest put the same new game next to itself four times |

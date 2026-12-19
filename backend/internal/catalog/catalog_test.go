@@ -79,15 +79,15 @@ func TestListFiltersAndSorts(t *testing.T) {
 		name, query string
 		want        string // slugs, in order
 	}{
-		{"no filter: newest first, undated last, unsold left out", "",
+		{"newest first, undated last, unsold left out", "sort=newest",
 			"elden-steam elden-psn dlc-steam witcher-steam witcher-xbox card-psn"},
 		{"one platform", "platform=xbox", "witcher-xbox"},
-		{"two platforms are either-or", "platform=xbox&platform=psn", "elden-psn witcher-xbox card-psn"},
+		{"two platforms are either-or", "platform=xbox&platform=psn", "witcher-xbox elden-psn card-psn"},
 		{"platform and region must both match", "platform=steam&region=eu", "elden-steam"},
 		{"type", "type=dlc&type=gift_card", "dlc-steam card-psn"},
-		{"genre", "genre=adventure", "dlc-steam witcher-steam witcher-xbox"},
+		{"genre", "genre=adventure", "dlc-steam witcher-xbox witcher-steam"},
 		{"two genres are either-or", "genre=action&genre=adventure",
-			"elden-steam elden-psn dlc-steam witcher-steam witcher-xbox"},
+			"dlc-steam witcher-xbox elden-steam elden-psn witcher-steam"},
 		{"unknown genre matches nothing", "genre=nope", ""},
 		// 7.50 is the lowest active offer of witcher-steam: not 1.00 (inactive) or 9.00.
 		{"price uses the lowest active offer", "price_min=7&price_max=8", "witcher-steam"},
@@ -100,7 +100,7 @@ func TestListFiltersAndSorts(t *testing.T) {
 		{"most expensive first", "sort=price_desc",
 			"elden-steam elden-psn card-psn witcher-xbox witcher-steam dlc-steam"},
 		// Sold most: 5, 7 (not for sale now) and 2. The rest never sold: newest first.
-		{"most popular first", "sort=popular",
+		{"most popular first, which is the default", "",
 			"dlc-steam witcher-xbox elden-steam elden-psn witcher-steam card-psn"},
 		{"most popular, filtered", "sort=popular&platform=steam", "dlc-steam elden-steam witcher-steam"},
 		{"past the last page", "page=2", ""},

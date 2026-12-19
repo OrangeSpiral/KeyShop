@@ -160,7 +160,7 @@ func parseListQuery(q url.Values) (f Filter, sort string, page int, err error) {
 		return f, "", 0, err
 	}
 
-	sort = SortNewest
+	sort = SortPopular
 	if strings.TrimSpace(q.Get("q")) != "" {
 		sort = SortRelevance
 	}

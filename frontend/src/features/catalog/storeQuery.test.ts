@@ -17,7 +17,7 @@ const defaults = {
   genres: [],
   priceMin: undefined,
   priceMax: undefined,
-  sort: 'newest',
+  sort: 'popular',
   page: 1,
 }
 
@@ -77,7 +77,7 @@ describe('parseStoreQuery', () => {
 
 describe('toQueryString', () => {
   it('leaves out the defaults', () => {
-    expect(toQueryString(parse('sort=newest&page=1'))).toBe('')
+    expect(toQueryString(parse('sort=popular&page=1'))).toBe('')
   })
 
   it.each([
@@ -85,7 +85,7 @@ describe('toQueryString', () => {
     'price_min=0',
     'q=elden+ring&platform=xbox',
     'q=elden&sort=newest',
-    'sort=popular',
+    'sort=newest',
   ])('gives back the same URL: %s', (search) => {
     expect(toQueryString(parse(search))).toBe(search)
   })
