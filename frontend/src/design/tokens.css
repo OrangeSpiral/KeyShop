@@ -21,6 +21,9 @@
   --color-page: #4618ac; /* page background (Eneba purple) */
   --color-surface: #1f0a4d; /* product cards, panels */
   --color-surface-raised: #351183; /* hover, dropdowns */
+  --color-panel: #5825cc; /* filter sidebar */
+  --color-field: rgb(0 0 0 / 0.2); /* text boxes on a panel */
+  --color-strip: rgb(0 0 0 / 0.7); /* platform name over a cover */
   --color-violet: #7a4edf; /* image placeholders, accents */
   --color-nav: rgb(0 0 0 / 0.25); /* category bar */
   --color-footer: rgb(0 0 0 / 0.7);
@@ -48,6 +51,8 @@
   --spacing-header: 55px; /* search bar height */
   --spacing-button: 35px; /* button height */
   --spacing-button-x: 10px; /* button side padding */
+  --spacing-control: 40px; /* text box height */
+  --spacing-sidebar: 220px; /* filter sidebar width */
   --spacing-nav: 50px; /* category bar height */
 
   --text-logo: 1.5rem;
