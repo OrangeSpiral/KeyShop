@@ -54,6 +54,7 @@ func run() error {
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/health", health.Handler(pool, 2*time.Second))
 	mux.Handle("GET /api/products", catalog.ListHandler(pool))
+	mux.Handle("GET /api/covers/{file}", catalog.CoverHandler(pool))
 	mux.HandleFunc("/api/", httpx.NotFound)
 
 	srv := &http.Server{

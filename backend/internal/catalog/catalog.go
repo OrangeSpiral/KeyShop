@@ -8,6 +8,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// PageSize is how many products one page of the store shows. 24 fills complete
+// rows in a grid of 2, 3 or 4 columns.
+const PageSize = 24
+
 // DB is what catalog needs from the database. *pgxpool.Pool satisfies it,
 // and so does pgx.Tx, which tests use so they can roll back.
 type DB interface {
@@ -23,34 +27,84 @@ type Product struct {
 	Platform      string `json:"platform"`
 	Region        string `json:"region"`
 	Type          string `json:"type"`
+	CoverURL      string `json:"coverUrl"`
 	MinPriceCents int64  `json:"minPriceCents"`
 	Currency      string `json:"currency"`
 	OffersCount   int    `json:"offersCount"`
 }
 
+// Filter says which products to list. A nil field means "don't filter on this".
+// Values inside one field are alternatives (Steam or Xbox); different fields
+// must all match (Steam or Xbox, and Europe).
+type Filter struct {
+	Platforms     []string
+	Regions       []string
+	Types         []string
+	Genres        []string
+	PriceMinCents *int64
+	PriceMaxCents *int64
+}
+
+// Sort orders for List. Anything else sorts by newest.
+const (
+	SortNewest    = "newest"
+	SortPriceAsc  = "price_asc"
+	SortPriceDesc = "price_desc"
+)
+
+// FacetValue is one filter option and how many products it would show.
+type FacetValue struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
+// filteredSQL is the shared start of the queries below: the products that match
+// a Filter, each with its lowest price. $1 to $6 are Filter.args.
+//
 // The JOIN leaves out products nobody is selling right now. Every offer is in
 // EUR (a CHECK in the table), so min(currency) is just "the currency".
-const newestSQL = `
-SELECT p.id, p.slug, p.title, p.platform, p.region, p.type,
-       min(o.price_cents), min(o.currency), count(*)
-FROM catalog.products p
-JOIN catalog.offers o ON o.product_id = p.id AND o.is_active
-GROUP BY p.id
-ORDER BY p.release_date DESC NULLS LAST, p.id
-LIMIT $1`
+const filteredSQL = `
+WITH filtered AS (
+	SELECT p.id, p.slug, p.title, p.platform, p.region, p.type, p.cover_url, p.release_date,
+	       min(o.price_cents) AS price, min(o.currency) AS currency, count(*) AS offers
+	FROM catalog.products p
+	JOIN catalog.offers o ON o.product_id = p.id AND o.is_active
+	WHERE ($1::text[] IS NULL OR p.platform = ANY($1))
+	  AND ($2::text[] IS NULL OR p.region = ANY($2))
+	  AND ($3::text[] IS NULL OR p.type = ANY($3))
+	  AND ($4::text[] IS NULL OR p.genres && $4) -- && means "have at least one in common"
+	GROUP BY p.id
+	HAVING ($5::bigint IS NULL OR min(o.price_cents) >= $5)
+	   AND ($6::bigint IS NULL OR min(o.price_cents) <= $6)
+)`
 
-// Newest returns the most recently released products that have an active offer.
-func Newest(ctx context.Context, db DB, limit int) ([]Product, error) {
-	rows, err := db.Query(ctx, newestSQL, limit)
+func (f Filter) args() []any {
+	return []any{f.Platforms, f.Regions, f.Types, f.Genres, f.PriceMinCents, f.PriceMaxCents}
+}
+
+// A CASE that doesn't match is NULL for every row, so it doesn't affect the
+// order. Ending on the unique id keeps equal rows in the same order on every
+// page; otherwise a product could show up on two pages, or on none.
+const listSQL = filteredSQL + `
+SELECT id, slug, title, platform, region, type, cover_url, price, currency, offers
+FROM filtered
+ORDER BY CASE WHEN $7 = 'price_asc' THEN price END ASC,
+         CASE WHEN $7 = 'price_desc' THEN price END DESC,
+         release_date DESC NULLS LAST, id
+LIMIT $8 OFFSET $9`
+
+// List returns one page (starting at 1) of the products that match the filter.
+func List(ctx context.Context, db DB, f Filter, sort string, page int) ([]Product, error) {
+	rows, err := db.Query(ctx, listSQL, append(f.args(), sort, PageSize, (page-1)*PageSize)...)
 	if err != nil {
-		return nil, fmt.Errorf("query newest products: %w", err)
+		return nil, fmt.Errorf("query products: %w", err)
 	}
 	defer rows.Close()
 
 	products := []Product{} // not nil, so an empty list is [] in JSON and not null
 	for rows.Next() {
 		var p Product
-		err := rows.Scan(&p.ID, &p.Slug, &p.Title, &p.Platform, &p.Region, &p.Type,
+		err := rows.Scan(&p.ID, &p.Slug, &p.Title, &p.Platform, &p.Region, &p.Type, &p.CoverURL,
 			&p.MinPriceCents, &p.Currency, &p.OffersCount)
 		if err != nil {
 			return nil, fmt.Errorf("scan product: %w", err)
@@ -63,13 +117,70 @@ func Newest(ctx context.Context, db DB, limit int) ([]Product, error) {
 	return products, nil
 }
 
-const countSQL = `SELECT count(DISTINCT product_id) FROM catalog.offers WHERE is_active`
+const countSQL = filteredSQL + ` SELECT count(*) FROM filtered`
 
-// Count returns how many products have an active offer.
-func Count(ctx context.Context, db DB) (int, error) {
+// Count returns how many products match the filter, on all pages together.
+func Count(ctx context.Context, db DB, f Filter) (int, error) {
 	var n int
-	if err := db.QueryRow(ctx, countSQL).Scan(&n); err != nil {
+	if err := db.QueryRow(ctx, countSQL, f.args()...).Scan(&n); err != nil {
 		return 0, fmt.Errorf("count products: %w", err)
 	}
 	return n, nil
+}
+
+const (
+	platformFacetSQL = filteredSQL + `
+SELECT platform, count(*) FROM filtered GROUP BY platform ORDER BY count(*) DESC, platform`
+	regionFacetSQL = filteredSQL + `
+SELECT region, count(*) FROM filtered GROUP BY region ORDER BY count(*) DESC, region`
+)
+
+// PlatformFacet counts the matching products per platform. It ignores the
+// platform filter itself: with Steam ticked, the number next to Xbox should say
+// what ticking Xbox would add, not 0.
+func PlatformFacet(ctx context.Context, db DB, f Filter) ([]FacetValue, error) {
+	f.Platforms = nil // f is a copy, so the caller's filter doesn't change
+	return facet(ctx, db, platformFacetSQL, f)
+}
+
+// RegionFacet is the same for regions.
+func RegionFacet(ctx context.Context, db DB, f Filter) ([]FacetValue, error) {
+	f.Regions = nil
+	return facet(ctx, db, regionFacetSQL, f)
+}
+
+func facet(ctx context.Context, db DB, sql string, f Filter) ([]FacetValue, error) {
+	rows, err := db.Query(ctx, sql, f.args()...)
+	if err != nil {
+		return nil, fmt.Errorf("query facet: %w", err)
+	}
+	defer rows.Close()
+
+	values := []FacetValue{}
+	for rows.Next() {
+		var v FacetValue
+		if err := rows.Scan(&v.Value, &v.Count); err != nil {
+			return nil, fmt.Errorf("scan facet: %w", err)
+		}
+		values = append(values, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read facet: %w", err)
+	}
+	return values, nil
+}
+
+// unnest turns each genres array into one row per genre. array_agg gives NULL
+// for no rows at all, so COALESCE makes that an empty list.
+const genresSQL = `
+SELECT COALESCE(array_agg(DISTINCT genre ORDER BY genre), '{}')
+FROM catalog.products, unnest(genres) AS genre`
+
+// Genres returns every genre in the catalog, A to Z.
+func Genres(ctx context.Context, db DB) ([]string, error) {
+	var genres []string
+	if err := db.QueryRow(ctx, genresSQL).Scan(&genres); err != nil {
+		return nil, fmt.Errorf("query genres: %w", err)
+	}
+	return genres, nil
 }

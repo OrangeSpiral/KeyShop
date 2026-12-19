@@ -109,10 +109,11 @@ func write(ctx context.Context, tx pgx.Tx, data catalogData) error {
 	}
 
 	_, err = tx.CopyFrom(ctx, pgx.Identifier{"catalog", "products"},
-		[]string{"slug", "title", "platform", "region", "type", "genres", "release_date"},
+		[]string{"slug", "title", "platform", "region", "type", "genres", "release_date", "cover_url"},
 		pgx.CopyFromSlice(len(data.products), func(i int) ([]any, error) {
 			p := data.products[i]
-			return []any{p.slug, p.title, p.platform, p.region, p.kind, p.genres, p.released}, nil
+			coverURL := "/api/covers/" + p.slug + ".svg" // the placeholder, see catalog.CoverHandler
+			return []any{p.slug, p.title, p.platform, p.region, p.kind, p.genres, p.released, coverURL}, nil
 		}))
 	if err != nil {
 		return fmt.Errorf("copy products: %w", err)
