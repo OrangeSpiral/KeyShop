@@ -1,6 +1,6 @@
 # Eneba Intern Assignment: Stack, Scope and Architecture Plan
 
-Status: decisions agreed 2026-12-17 (see §11). Days 1 and 2 built 2026-12-19.
+Status: decisions agreed 2026-12-17 (see §11). Days 1 to 3 built 2026-12-19.
 
 ---
 
@@ -48,14 +48,14 @@ So the plan picks **three features to go deep on** and keeps the rest solid but 
 ┌──────────────────────────── Go API (modular monolith) ────────────────────────────┐
 │  http layer (net/http): routing, auth middleware, JSON errors, request IDs          │
 │                                                                                     │
-│  catalog     search     homepage           auth           checkout        orders    │
-│     │           │       aggregator ──┐       │                │              │      │
-│     │           │          │         │       │         PaymentProvider       │      │
-│     │           │   ┌──────┼──────┐  │       │       (Fake; Stripe = stretch)│      │
-│     │           │ banner bestsell deals      │                │              │      │
-│     │           │  svc    svc     svc        │                │              │      │
-└─────┼───────────┼───┼──────┼───────┼─────────┼────────────────┼──────────────┼──────┘
-      ▼           ▼   ▼      ▼       ▼         ▼                ▼              ▼
+│  catalog (+ search)     homepage           auth           checkout        orders    │
+│     │                   aggregator ──┐       │                │              │      │
+│     │                      │         │       │         PaymentProvider       │      │
+│     │               ┌──────┼──────┐  │       │       (Fake; Stripe = stretch)│      │
+│     │             banner bestsell deals      │                │              │      │
+│     │              svc    svc     svc        │                │              │      │
+└─────┼───────────────┼──────┼───────┼─────────┼────────────────┼──────────────┼──────┘
+      ▼               ▼      ▼       ▼         ▼                ▼              ▼
    catalog schema   marketing  analytics  promo     identity        commerce schema
    (products,       schema     schema     schema    schema          (orders, keys,
     offers, sellers) (banners) (sales     (deals)   (users,          payments)
@@ -103,12 +103,15 @@ modules import each other only through their exported interfaces.
 
 ### Search
 
+- The code is part of the `catalog` module (`search.go`), because it reads the product tables.
 - Postgres `pg_trgm` + `unaccent` on a normalized `search_title`, with a GIN trigram index.
+- It runs first and gives the matching product IDs, best first. Those IDs are then one more
+  store filter, so `q` combines with platform, region, price, counts and paging.
 - Ranking: exact prefix match > `word_similarity` > `similarity`, with a minimum threshold.
 - A `product_aliases` table (`"gta 5"` → Grand Theft Auto V, `"rdr2"` → Red Dead Redemption 2)
   covers what trigrams can't.
 - Endpoints: `GET /api/search/suggest?q=` (top 6, for the header dropdown, debounced
-  200 ms on the client) and the full results via the catalog endpoint with `q=`.
+  200 ms on the client; one row per game, opening its Global listing or else the cheapest) and the full results via the catalog endpoint with `q=`.
 - No match above the threshold shows a plain empty state.
 
 ### Checkout and key delivery
@@ -302,15 +305,16 @@ fake keys, banners and deals. It always includes the fixed titles used in criter
 ```
 GET  /api/health                        cheap liveness check, used for the wake-up banner
 GET  /api/homepage
-GET  /api/products?q=&platform=&region=&type=&genre=&price_min=&price_max=&sort=price_asc|price_desc|newest|popular&page=
+GET  /api/products?q=&platform=&region=&type=&genre=&price_min=&price_max=&sort=relevance|price_asc|price_desc|newest|popular&page=
      → { items, total, pageSize, facets: { platform: [{value,count}], region: [{value,count}] }, genres: [..] }
      platform, region, type and genre can repeat (platform=steam&platform=xbox). Prices are whole euros.
      Each facet's counts ignore its own selection. sort=popular arrives on day 4, with the sales counter.
+     The default sort is newest, or relevance ("Best match") when there is a q.
      Anything invalid → 400
 GET  /api/products/{slug}              → product + offers (sorted by price, seller info)
                                          + the same title on other platforms and regions
 GET  /api/offers?ids=…                 → current price/stock for cart items (cart page refresh)
-GET  /api/search/suggest?q=
+GET  /api/search/suggest?q=            → { items } (same product shape as the store)
 GET  /api/covers/{slug}.svg            placeholder cover art
 POST /api/auth/register | /api/auth/login | /api/auth/logout ;  GET /api/auth/me
 POST /api/checkout   { items: [{offerId, qty}] }   → { paymentId, redirectUrl } | 409 { invalid items }
@@ -332,7 +336,7 @@ frontend/src/
   features/
     homepage/     BlockRenderer + one component per block type
     catalog/      StorePage, FiltersSidebar (URL-synced), SortSelect, Pagination
-    search/       SearchBar (autocomplete, keyboard nav), SearchResultsPage
+    search/       SearchBar (autocomplete, keyboard nav); /search is the StorePage with a q
     product/      ProductPage, OffersTable
     cart/         CartDrawer, cartStore (localStorage)
     checkout/     CheckoutPage, SimulatedPaymentPage, PaymentResultPage
@@ -355,7 +359,7 @@ is a demo and not affiliated with Eneba. It's responsive, with the header search
 /backend
   cmd/api            main.go
   cmd/seed           seed data generator
-  internal/{catalog,search,homepage,auth,checkout,payment,orders,platform/http,platform/db}
+  internal/{catalog,homepage,auth,checkout,payment,orders,platform/http,platform/db}
   migrations/        SQL migrations (one schema per module)
   scripts/migrate.ps1  runs golang-migrate with the URL from .env
 /README.md           setup, architecture, scope justification, AI usage notes, cold-start note
@@ -441,3 +445,6 @@ background jobs.
 | 2026-12-19 | The product page links to the same title on other platforms and regions (day 3) |
 | 2026-12-19 | The "popular" sort moves to day 4, when the sales counter it needs exists. Until then the default is "newest" |
 | 2026-12-19 | `GET /api/products` also returns the list of genres (no counts), so the frontend doesn't hardcode them |
+| 2026-12-19 | Search lives in the `catalog` module, not its own one: it reads the product tables, which only `catalog` may query |
+| 2026-12-19 | Search suggestions show one row per game, not per listing, so one game can't fill all 6 rows. A row opens the Global listing, or else the cheapest |
+| 2026-12-19 | New sort "Best match" (`relevance`), the default when searching |
