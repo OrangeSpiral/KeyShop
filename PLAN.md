@@ -357,12 +357,12 @@ frontend/src/
   app/            router, providers, layout (Header with global search, footer), WakeUpBanner
   design/         tokens.css, buttons, Icon, labels, ProductCard, loading and error boxes
   features/
-    homepage/     BlockRenderer + one component per block type
+    homepage/     BlockRenderer + one component per block type, ProductRow
     catalog/      StorePage, FiltersSidebar (URL-synced), SortSelect, Pagination
     search/       SearchBar (autocomplete, keyboard nav); /search is the StorePage with a q
     product/      ProductPage, BuyBox, OffersList
-    cart/         CartPage, AddToCartButton, cartStore (localStorage)
-    checkout/     CheckoutPage, PaymentPage (simulated)
+    cart/         CartPage, OrderSummary, AddToCartButton, cartStore (localStorage)
+    checkout/     CheckoutPage, PaymentPage (simulated), CheckoutSteps
     auth/         LoginPage, RegisterPage, ProtectedRoute, useAuth
     orders/       OrdersPage, OrderPage (also the result of a payment; key reveal/copy)
   api/            typed fetch client (retry/backoff + wake-up state)

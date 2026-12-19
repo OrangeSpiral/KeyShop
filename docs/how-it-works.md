@@ -267,6 +267,10 @@ crossed-out price is calculated back from that (`oldPrice`).
 [BlockRenderer.tsx](../frontend/src/features/homepage/BlockRenderer.tsx) picks a component by the
 block's type. It skips a type it doesn't know, so the API can get new blocks before the frontend does.
 
+Deals and best sellers are both a [ProductRow](../frontend/src/features/homepage/ProductRow.tsx): one row of
+cards that you swipe or move with the arrows. The banner has no colours of its own. Its background is its
+picture again, enlarged and blurred, so a new banner always matches.
+
 ### Try it
 
 Run this on your local database and reload the page. No code changes, no restart:
@@ -336,7 +340,8 @@ Example: you buy two Elden Ring keys.
 The cart is a short list in the browser's `localStorage`: `[{ offerId: 3, quantity: 2 }]`. There are
 no prices or titles in it. The cart page asks `GET /api/offers?ids=3` for those, so it always shows
 the current price and stock. `cartLines` in [cart.ts](../frontend/src/features/cart/cart.ts) puts the
-two together and marks what can't be bought, such as "Only 1 left".
+two together and marks what can't be bought, such as "Only 1 left". The panel with the total
+([OrderSummary.tsx](../frontend/src/features/cart/OrderSummary.tsx)) is the same on the cart and checkout pages.
 
 ### Placing the order
 
