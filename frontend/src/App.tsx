@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import {
   Link,
-  Navigate,
   Route,
   Routes,
   useLocation,
@@ -13,6 +12,7 @@ import { useServerStatus } from './app/useServerStatus'
 import { WakeUpBanner } from './app/WakeUpBanner'
 import { StorePage } from './features/catalog/StorePage'
 import { parseStoreQuery } from './features/catalog/storeQuery'
+import { HomePage } from './features/homepage/HomePage'
 import { ProductPage } from './features/product/ProductPage'
 import { SearchBar } from './features/search/SearchBar'
 
@@ -35,15 +35,20 @@ export default function App() {
           <SearchBar key={searchText} initialText={searchText} serverUp={serverUp} />
         </div>
       </header>
-      <nav className="h-nav bg-nav" aria-label="Categories" />
+      <nav className="h-nav bg-nav px-gutter" aria-label="Categories">
+        <div className="mx-auto flex h-full max-w-page items-center gap-gutter font-semibold text-fg-soft">
+          <Link to="/store" className="hover:text-fg">
+            Store
+          </Link>
+        </div>
+      </nav>
 
       <main className="mx-auto w-full max-w-page flex-1 px-gutter py-10">
         <Routes>
+          <Route path="/" element={<HomePage serverUp={serverUp} />} />
           <Route path="/store" element={<StorePage serverUp={serverUp} />} />
           <Route path="/search" element={<StorePage serverUp={serverUp} />} />
           <Route path="/products/:slug" element={<ProductPage serverUp={serverUp} />} />
-          {/* Until the homepage exists (PLAN.md, day 4), "/" opens the store. */}
-          <Route path="/" element={<Navigate to="/store" replace />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

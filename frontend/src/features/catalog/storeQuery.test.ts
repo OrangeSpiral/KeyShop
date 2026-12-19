@@ -46,7 +46,7 @@ describe('parseStoreQuery', () => {
     'platform=sega',
     'platform=toString', // exists on every object, but is not a platform
     'region=',
-    'sort=popular',
+    'sort=best',
     'sort=relevance', // needs a search
     'q=',
     'q=+',
@@ -85,6 +85,7 @@ describe('toQueryString', () => {
     'price_min=0',
     'q=elden+ring&platform=xbox',
     'q=elden&sort=newest',
+    'sort=popular',
   ])('gives back the same URL: %s', (search) => {
     expect(toQueryString(parse(search))).toBe(search)
   })

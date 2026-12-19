@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Product } from '../api/products'
 import { formatPrice } from './formatPrice'
 import { platformNames, regionColors, regionNames } from './labels'
 
-export function ProductCard({ product }: { product: Product }) {
+// children replace the lowest price, for a card with another price such as a deal.
+export function ProductCard({ product, children }: { product: Product; children?: ReactNode }) {
   return (
     <article className="relative flex h-full flex-col bg-surface hover:bg-surface-raised">
       <div className="relative aspect-3/4 bg-violet">
@@ -23,15 +25,19 @@ export function ProductCard({ product }: { product: Product }) {
         <p className={`text-meta font-extrabold uppercase ${regionColors[product.region]}`}>
           {regionNames[product.region]}
         </p>
-        <div>
-          <p className="text-small text-fg-muted">From</p>
-          <p className="text-price font-extrabold">
-            {formatPrice(product.minPriceCents, product.currency)}
-          </p>
-        </div>
-        <p className="text-small text-fg-muted">
-          {product.offersCount} {product.offersCount === 1 ? 'offer' : 'offers'}
-        </p>
+        {children ?? (
+          <>
+            <div>
+              <p className="text-small text-fg-muted">From</p>
+              <p className="text-price font-extrabold">
+                {formatPrice(product.minPriceCents, product.currency)}
+              </p>
+            </div>
+            <p className="text-small text-fg-muted">
+              {product.offersCount} {product.offersCount === 1 ? 'offer' : 'offers'}
+            </p>
+          </>
+        )}
       </div>
     </article>
   )

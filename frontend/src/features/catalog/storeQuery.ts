@@ -1,11 +1,12 @@
 import type { Platform, ProductType, Region } from '../../api/products'
 import { platformNames, regionNames, typeNames } from '../../design/labels'
 
-export type Sort = 'relevance' | 'newest' | 'price_asc' | 'price_desc'
+export type Sort = 'relevance' | 'popular' | 'newest' | 'price_asc' | 'price_desc'
 
 export const sortNames: Record<Sort, string> = {
   relevance: 'Best match',
   newest: 'Newest first',
+  popular: 'Most popular',
   price_asc: 'Price: low to high',
   price_desc: 'Price: high to low',
 }
