@@ -112,6 +112,9 @@ modules import each other only through their exported interfaces.
   covers what trigrams can't.
 - Endpoints: `GET /api/search/suggest?q=` (top 6, for the header dropdown, debounced
   200 ms on the client; one row per game, opening its Global listing or else the cheapest) and the full results via the catalog endpoint with `q=`.
+- **Extra words (day 4)**: if a search finds nothing, it is tried once more without words that
+  describe the key and not the game (`key`, `cheap`, `steam`, `xbox`, `ps5`, `global`…). So
+  "hades steam key" finds Hades. Searches that already find something don't change.
 - No match above the threshold shows a plain empty state.
 
 ### Checkout and key delivery
@@ -228,6 +231,8 @@ cut line in §9. *Verified by*: **IT** = Go integration test against a real Post
 - **S5 [core]** `q` combines with the store filters: `q=witcher&platform=xbox` returns only Xbox
   products matching "witcher". *IT*
 - **S6** `/api/search/suggest` answers in under 100 ms p95 on the seeded data set (local). *M (benchmark)*
+- **S7** (day 4) `hades steam key`, `elden ring xbox` and `gta 5 steam` find their game.
+  `steam gift card` still finds the Steam gift cards, and `zzqxv steam key` still finds nothing. *IT*
 
 ### Checkout and key delivery
 
@@ -377,7 +382,7 @@ is a demo and not affiliated with Eneba. It's responsive, with the header search
 | 1 | Scaffold both apps, DB migrations, seed, `/api/health`; **deploy a skeleton end to end** (Vercel → Render → Neon) | The public URL shows products from the DB |
 | 2 | Catalog API + Store page: filters, platform/region facet counts, sort (newest, price), pagination, URL sync, cover placeholders | Filters combine and the URL can be shared |
 | 3 | Search (trigram + aliases + suggest) + header autocomplete; product page with offers and links to the game's other platforms and regions | S1, S2, S5 pass |
-| 4 | Homepage aggregator + 3 blocks + frontend block registry; "popular" sort; **auth** (register, login, logout, sessions, route guards) | H1–H6 pass; `/account` redirects signed-out users |
+| 4 | Search with extra words ("hades steam key"); homepage aggregator + 3 blocks + frontend block registry; "popular" sort; **auth** (register, login, logout, sessions, route guards) | H1–H6 and S7 pass; `/account` redirects signed-out users |
 | 5 | Cart (localStorage), checkout, key reservation with lazy expiry, simulated payment, order history | C1–C10 pass |
 | 6 | Eneba styling pass, responsive, loading/empty/error states, wake-up banner; remaining criteria | Side-by-side with eneba.com looks close; W1–W2 pass |
 | 7 | README (architecture diagram, scope justification, trade-offs, cold-start note), export chat logs, buffer | All three deliverables ready |
@@ -448,3 +453,4 @@ background jobs.
 | 2026-12-19 | Search lives in the `catalog` module, not its own one: it reads the product tables, which only `catalog` may query |
 | 2026-12-19 | Search suggestions show one row per game, not per listing, so one game can't fill all 6 rows. A row opens the Global listing, or else the cheapest |
 | 2026-12-19 | New sort "Best match" (`relevance`), the default when searching |
+| 2026-12-19 | Day 4 also makes searches with extra words work ("hades steam key"): a search that finds nothing is retried without words like "steam" and "key" |
