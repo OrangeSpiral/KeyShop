@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -36,6 +38,10 @@ func TestListWithSearch(t *testing.T) {
 		{"not for sale", "q=nfs", ""},
 		{"nothing found", "q=zzqxv", ""},
 		{"with a platform", "q=witcher&platform=xbox", "witcher-xbox"},
+		{"platform word", "q=witcher+xbox", "witcher-xbox"},
+		{"the platform filter wins over the word", "q=witcher+xbox&platform=steam", "witcher-steam"},
+		{"platform word, not sold there", "q=witcher+nintendo", ""},
+		{"extra word", "q=tw3+key", "witcher-steam witcher-xbox"},
 		{"with a price", "q=elden&price_max=25", "elden-latam elden-dlc"},
 		{"another sort", "q=elden&sort=price_asc", "elden-dlc elden-latam elden-steam elden-psn"},
 		{"blank is no search", "q=+&platform=xbox", "witcher-xbox"},
@@ -58,6 +64,48 @@ func TestListWithSearch(t *testing.T) {
 	_, body := get(t, tx, "q=witcher&platform=xbox")
 	if len(body.Facets.Platform) != 2 { // only where Witcher is sold
 		t.Errorf("platform facet = %v, want steam and xbox", body.Facets.Platform)
+	}
+}
+
+// The page uses searchedAs to tick the platform's box.
+func TestListSearchedAs(t *testing.T) {
+	tx := withFixture(t)
+	_, body := get(t, tx, "q=Witcher+XBOX")
+	want := &searchedAs{Text: "Witcher", Platforms: []string{"xbox"}}
+	if !reflect.DeepEqual(body.SearchedAs, want) {
+		t.Errorf("searchedAs = %+v, want %+v", body.SearchedAs, want)
+	}
+	for _, query := range []string{"", "q=witcher", "q=xbox", "q=witcher+xbox&platform=xbox"} {
+		if _, body := get(t, tx, query); body.SearchedAs != nil {
+			t.Errorf("%q: searchedAs = %+v, want none", query, body.SearchedAs)
+		}
+	}
+}
+
+func TestSplitPlatforms(t *testing.T) {
+	tests := []struct {
+		text, rest string
+		platforms  []string
+	}{
+		{"hades steam key", "hades", []string{"steam"}},
+		{"PS5  Elden Ring", "Elden Ring", []string{"psn"}},
+		{"elden ring ps4 ps5 xbox", "elden ring", []string{"psn", "xbox"}},
+		{"gta 5 steam", "gta 5", []string{"steam"}},
+		{"steamworld", "steamworld", nil}, // only whole words
+		{"hades key", "hades key", nil},   // no platform: nothing is left out yet
+		{"ea sports fc 26", "ea sports fc 26", nil},
+		// No title left: searched as typed.
+		{"steam", "steam", nil},
+		{"steam key", "steam key", nil},
+		{"playstation 5", "playstation 5", nil},
+		{"nintendo switch", "nintendo switch", nil},
+		{"", "", nil},
+	}
+	for _, tt := range tests {
+		rest, platforms := splitPlatforms(tt.text)
+		if rest != tt.rest || !slices.Equal(platforms, tt.platforms) {
+			t.Errorf("%q: got %q %v, want %q %v", tt.text, rest, platforms, tt.rest, tt.platforms)
+		}
 	}
 }
 

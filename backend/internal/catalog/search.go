@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -12,6 +15,86 @@ import (
 
 // maxSuggestions is how many rows the header's search dropdown shows.
 const maxSuggestions = 6
+
+// platformWords are the words that say which platform a key is for. In a search
+// they become the platform filter. "ea" is not here, because it is part of
+// titles: "EA Sports FC 26" is also sold for Xbox.
+var platformWords = map[string]string{
+	"steam":       "steam",
+	"xbox":        "xbox",
+	"psn":         "psn",
+	"ps4":         "psn",
+	"ps5":         "psn",
+	"playstation": "psn",
+	"nintendo":    "nintendo",
+	"switch":      "nintendo",
+	"ubisoft":     "ubisoft",
+	"uplay":       "ubisoft",
+}
+
+// extraWords describe the key and not the game. They are left out of a search
+// that names a platform, or that finds nothing with them.
+var extraWords = []string{"key", "keys", "code", "codes", "cheap", "cheapest", "buy", "price", "pc", "global"}
+
+// Found is what a search found, and how its text was understood.
+type Found struct {
+	IDs       []int64  // the matching products, best first; empty, not nil, if there are none
+	Text      string   // the text that was searched for, without the words that were left out
+	Platforms []string // the platforms named in the text; nil if there were none
+}
+
+// Search finds products by a text that may also name a platform: "hades steam
+// key". IDs are the matches on every platform. The caller filters on Platforms.
+func Search(ctx context.Context, db DB, text string) (Found, error) {
+	var found Found
+	var err error
+	found.Text, found.Platforms = splitPlatforms(text)
+	if found.IDs, err = findIDs(ctx, db, found.Text); err != nil || len(found.IDs) > 0 {
+		return found, err
+	}
+
+	shorter := withoutExtraWords(found.Text)
+	if shorter == "" || shorter == found.Text {
+		return found, nil
+	}
+	ids, err := findIDs(ctx, db, shorter)
+	if len(ids) > 0 {
+		found.IDs, found.Text = ids, shorter
+	}
+	return found, err
+}
+
+// splitPlatforms takes the platform words out of a search, and the extra words
+// with them: "Hades Steam key" → "Hades" and steam.
+//
+// If no title is left ("steam", "steam key", "playstation 5"), it returns the
+// text as it was, and no platforms.
+func splitPlatforms(text string) (rest string, platforms []string) {
+	var title []string
+	hasTitle := false // a lone letter or digit isn't one, see "playstation 5"
+	for _, word := range strings.Fields(text) {
+		if platform, ok := platformWords[strings.ToLower(word)]; ok {
+			if !slices.Contains(platforms, platform) {
+				platforms = append(platforms, platform)
+			}
+		} else if !isExtraWord(word) {
+			title = append(title, word)
+			hasTitle = hasTitle || utf8.RuneCountInString(word) > 1
+		}
+	}
+	if !hasTitle || platforms == nil {
+		return text, nil
+	}
+	return strings.Join(title, " "), platforms
+}
+
+func withoutExtraWords(text string) string {
+	return strings.Join(slices.DeleteFunc(strings.Fields(text), isExtraWord), " ")
+}
+
+func isExtraWord(word string) bool {
+	return slices.Contains(extraWords, strings.ToLower(word))
+}
 
 // searchSQL finds the products that look like the search text ($1), best first.
 //
@@ -39,9 +122,9 @@ FROM matches
 GROUP BY id
 ORDER BY bool_or(is_start) DESC, max(part_score) DESC, max(whole_score) DESC, id`
 
-// Search returns the IDs of the products that match the text, best match first.
+// findIDs returns the IDs of the products that match the text, best match first.
 // The list is empty, not nil, if nothing matches: see Filter.IDs.
-func Search(ctx context.Context, db DB, text string) ([]int64, error) {
+func findIDs(ctx context.Context, db DB, text string) ([]int64, error) {
 	rows, err := db.Query(ctx, searchSQL, text)
 	if err != nil {
 		return nil, fmt.Errorf("search products: %w", err)
@@ -61,7 +144,7 @@ WITH one_per_title AS (
 	SELECT DISTINCT ON (p.title) ` + productColumns + `
 	FROM catalog.products p
 	JOIN catalog.offers o ON o.product_id = p.id AND o.is_active
-	WHERE p.id = ANY($1)
+	WHERE p.id = ANY($1) AND ($3::text[] IS NULL OR p.platform = ANY($3))
 	GROUP BY p.id
 	ORDER BY p.title, p.region = 'global' DESC, price, p.id
 )
@@ -71,11 +154,11 @@ LIMIT $2`
 
 // Suggest returns the best matches for the header's search dropdown.
 func Suggest(ctx context.Context, db DB, text string) ([]Product, error) {
-	ids, err := Search(ctx, db, text)
+	found, err := Search(ctx, db, text)
 	if err != nil {
 		return nil, err
 	}
-	return queryProducts(ctx, db, suggestSQL, ids, maxSuggestions)
+	return queryProducts(ctx, db, suggestSQL, found.IDs, maxSuggestions, found.Platforms)
 }
 
 type suggestResponse struct {

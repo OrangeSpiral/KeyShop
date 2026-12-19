@@ -25,11 +25,14 @@ func seeded(t *testing.T) pgx.Tx {
 // search returns the first page of the store for a search.
 func search(t *testing.T, tx pgx.Tx, text string, f catalog.Filter) []catalog.Product {
 	t.Helper()
-	ids, err := catalog.Search(context.Background(), tx, text)
+	found, err := catalog.Search(context.Background(), tx, text)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.IDs = ids
+	f.IDs = found.IDs
+	if f.Platforms == nil {
+		f.Platforms = found.Platforms
+	}
 	products, err := catalog.List(context.Background(), tx, f, catalog.SortRelevance, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -107,6 +110,59 @@ func TestSearchWithPlatform(t *testing.T) {
 	for _, p := range products {
 		if p.Platform != "xbox" || !witcher[p.Title] {
 			t.Errorf("unexpected %s on %s", p.Title, p.Platform)
+		}
+	}
+}
+
+// S7: a platform word filters, and words like "key" don't get in the way.
+func TestSearchWithExtraWords(t *testing.T) {
+	tx := seeded(t)
+	tests := []struct{ query, wantFirst, wantPlatform string }{
+		{"hades steam key", "Hades", "steam"},
+		{"Hades Steam", "Hades", "steam"},
+		{"elden ring xbox", "Elden Ring", "xbox"},
+		{"elden ring steam key cheap", "Elden Ring", "steam"},
+		{"gta 5 steam", "Grand Theft Auto V", "steam"}, // alias
+		{"ps5 eldn ring", "Elden Ring", "psn"},         // typo, and the platform first
+		{"steam gift card", "Steam Wallet Gift Card 10 EUR", "steam"},
+		{"xbox game pass", "Xbox Game Pass Ultimate 1 Month", "xbox"},
+		{"nintendo switch online", "Nintendo Switch Online 1 Month", "nintendo"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			products := search(t, tx, tt.query, catalog.Filter{})
+			if len(products) == 0 || products[0].Title != tt.wantFirst {
+				t.Fatalf("got %q, want %q first", titles(products), tt.wantFirst)
+			}
+			suggestions, err := catalog.Suggest(context.Background(), tx, tt.query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(suggestions) == 0 || suggestions[0].Title != tt.wantFirst {
+				t.Errorf("suggestions: got %q, want %q first", titles(suggestions), tt.wantFirst)
+			}
+			for _, p := range append(products, suggestions...) {
+				if p.Platform != tt.wantPlatform {
+					t.Errorf("found %s on %s, want only %s", p.Title, p.Platform, tt.wantPlatform)
+				}
+			}
+		})
+	}
+
+	// "key" without a platform, and "EA" as part of a title: every platform.
+	for _, query := range []string{"gta 5 key", "ea sports fc 26"} {
+		platforms := map[string]bool{}
+		for _, p := range search(t, tx, query, catalog.Filter{}) {
+			platforms[p.Platform] = true
+		}
+		if len(platforms) < 2 {
+			t.Errorf("%q: found platforms %v, want more than one", query, platforms)
+		}
+	}
+
+	for _, query := range []string{"zzqxv steam key", "zzqxv key", "minecraft steam"} {
+		if got := search(t, tx, query, catalog.Filter{}); len(got) != 0 {
+			t.Errorf("%q found %q, want nothing", query, titles(got))
 		}
 	}
 }

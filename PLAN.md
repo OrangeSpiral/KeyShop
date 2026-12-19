@@ -112,9 +112,14 @@ modules import each other only through their exported interfaces.
   covers what trigrams can't.
 - Endpoints: `GET /api/search/suggest?q=` (top 6, for the header dropdown, debounced
   200 ms on the client; one row per game, opening its Global listing or else the cheapest) and the full results via the catalog endpoint with `q=`.
-- **Extra words (day 4)**: if a search finds nothing, it is tried once more without words that
-  describe the key and not the game (`key`, `cheap`, `steam`, `xbox`, `ps5`, `global`…). So
-  "hades steam key" finds Hades. Searches that already find something don't change.
+- **Platform words**: `steam`, `xbox`, `ps5`, `switch`… in a search become the platform filter. The
+  word is taken out, along with words like `key` and `cheap`, and the API reports what it understood (`searchedAs`), so the page can move to
+  `/search?q=hades&platform=steam`, where the Steam box is ticked and can be unticked. A `platform`
+  in the URL wins over the word. `ea` is not a platform word, because it is part of titles ("EA
+  Sports FC 26"). If no title is left ("steam", "steam key"), the search runs as typed.
+- **Extra words**: if a search without a platform word finds nothing, it is tried once more without
+  words that describe the key and not the game (`key`, `cheap`, `global`…). If it already finds
+  something, it doesn't change.
 - No match above the threshold shows a plain empty state.
 
 ### Checkout and key delivery
@@ -231,8 +236,9 @@ cut line in §9. *Verified by*: **IT** = Go integration test against a real Post
 - **S5 [core]** `q` combines with the store filters: `q=witcher&platform=xbox` returns only Xbox
   products matching "witcher". *IT*
 - **S6** `/api/search/suggest` answers in under 100 ms p95 on the seeded data set (local). *M (benchmark)*
-- **S7** (day 4) `hades steam key`, `elden ring xbox` and `gta 5 steam` find their game.
-  `steam gift card` still finds the Steam gift cards, and `zzqxv steam key` still finds nothing. *IT*
+- **S7** `hades steam key`, `elden ring xbox` and `gta 5 steam` find their game, and only on that
+  platform. `steam gift card` finds only Steam gift cards, `ea sports fc 26` still finds every
+  platform, and `zzqxv steam key` still finds nothing. *IT*
 
 ### Checkout and key delivery
 
@@ -311,9 +317,10 @@ fake keys, banners and deals. It always includes the fixed titles used in criter
 GET  /api/health                        cheap liveness check, used for the wake-up banner
 GET  /api/homepage
 GET  /api/products?q=&platform=&region=&type=&genre=&price_min=&price_max=&sort=relevance|price_asc|price_desc|newest|popular&page=
-     → { items, total, pageSize, facets: { platform: [{value,count}], region: [{value,count}] }, genres: [..] }
+     → { items, total, pageSize, facets: { platform: [{value,count}], region: [{value,count}] }, genres: [..],
+         searchedAs?: { text, platforms } }   only when q had a platform word that became a filter
      platform, region, type and genre can repeat (platform=steam&platform=xbox). Prices are whole euros.
-     Each facet's counts ignore its own selection. sort=popular arrives on day 4, with the sales counter.
+     Each facet's counts ignore its own selection. sort=popular uses the sales counter.
      The default sort is newest, or relevance ("Best match") when there is a q.
      Anything invalid → 400
 GET  /api/products/{slug}              → product + offers (sorted by price, seller info)
@@ -454,3 +461,6 @@ background jobs.
 | 2026-12-19 | Search suggestions show one row per game, not per listing, so one game can't fill all 6 rows. A row opens the Global listing, or else the cheapest |
 | 2026-12-19 | New sort "Best match" (`relevance`), the default when searching |
 | 2026-12-19 | Day 4 also makes searches with extra words work ("hades steam key"): a search that finds nothing is retried without words like "steam" and "key" |
+| 2026-12-19 | Platform words in a search ("hades steam key") become a visible platform filter instead of being ignored. "Retry without extra words" stays, but only for words like "key" and "cheap" |
+| 2026-12-19 | New dependency `golang.org/x/crypto`, for Argon2id password hashing: Go's standard library doesn't have it |
+| 2026-12-19 | An offer's price is always the real price. A deal only adds the discount and end date, and the crossed-out old price is calculated from them |

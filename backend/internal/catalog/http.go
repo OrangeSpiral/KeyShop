@@ -34,6 +34,16 @@ type listResponse struct {
 	PageSize int       `json:"pageSize"`
 	Facets   facets    `json:"facets"`
 	Genres   []string  `json:"genres"`
+
+	// Only there if a platform word in q was used as a filter.
+	SearchedAs *searchedAs `json:"searchedAs,omitempty"`
+}
+
+// searchedAs says how a search was understood: "hades steam" is the text
+// "hades" on the platform steam.
+type searchedAs struct {
+	Text      string   `json:"text"`
+	Platforms []string `json:"platforms"`
 }
 
 type facets struct {
@@ -57,13 +67,20 @@ func ListHandler(db DB) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
+		res := listResponse{PageSize: PageSize}
 		if text != "" {
-			if f.IDs, err = Search(ctx, db, text); err != nil {
+			found, err := Search(ctx, db, text)
+			if err != nil {
 				writeInternalError(w, r, err)
 				return
 			}
+			f.IDs = found.IDs
+			// A platform chosen in the filters wins over one named in the text.
+			if f.Platforms == nil && found.Platforms != nil {
+				f.Platforms = found.Platforms
+				res.SearchedAs = &searchedAs{Text: found.Text, Platforms: found.Platforms}
+			}
 		}
-		res := listResponse{PageSize: PageSize}
 		if res.Items, err = List(ctx, db, f, sort, page); err != nil {
 			writeInternalError(w, r, err)
 			return
