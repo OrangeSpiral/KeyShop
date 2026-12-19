@@ -3,13 +3,13 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { placeOrder } from '../../api/orders'
 import { yellowButton } from '../../design/buttons'
-import { formatPrice } from '../../design/formatPrice'
 import { LoadError } from '../../design/LoadError'
 import { LoadingBox } from '../../design/LoadingBox'
-import { totalCents } from '../cart/cart'
 import { CartLineRow } from '../cart/CartLineRow'
 import { EmptyCart } from '../cart/EmptyCart'
+import { OrderSummary } from '../cart/OrderSummary'
 import { offersKey, useCartLines } from '../cart/useCartLines'
+import { CheckoutSteps } from './CheckoutSteps'
 
 // The last look at the order. Placing it reserves the keys, and then the
 // payment provider's page takes over.
@@ -38,42 +38,45 @@ export function CheckoutPage() {
   const hasProblem = lines.some((line) => line.problem)
   return (
     <>
-      <h1 className="text-heading font-bold">Checkout</h1>
-      <ul className="mt-6 flex flex-col gap-3">
-        {lines.map((line) => (
-          <CartLineRow key={line.offerId} line={line}>
-            <p className="text-fg-muted">× {line.quantity}</p>
-          </CartLineRow>
-        ))}
-      </ul>
-      {order.isError && (
-        <p role="alert" className="mt-6 font-semibold text-region-other">
-          {order.error.message}
-        </p>
-      )}
-      <div className="mt-6 flex flex-wrap items-center justify-end gap-x-6 gap-y-4">
-        <Link to="/cart" className="text-cta hover:underline">
-          Change cart
-        </Link>
-        <p>
-          Total{' '}
-          <span className="ml-2 text-price font-extrabold">{formatPrice(totalCents(lines), 'EUR')}</span>
-        </p>
-        <button
-          type="button"
-          onClick={() => {
-            setPlacing(true)
-            order.mutate(lines.map(({ offerId, quantity }) => ({ offerId, qty: quantity })))
-          }}
-          disabled={hasProblem || placing}
-          className={`${yellowButton} disabled:opacity-50`}
-        >
-          Continue to payment
-        </button>
+      <CheckoutSteps current={2} />
+      <div className="flex flex-col gap-gutter lg:grid lg:grid-cols-with-panel lg:items-start">
+        <div className="bg-row p-5">
+          <div className="flex items-center justify-between gap-4">
+            <h1 className="text-section font-extrabold">Review your order</h1>
+            <Link to="/cart" className="text-small text-cta hover:underline">
+              Change cart
+            </Link>
+          </div>
+          <ul className="mt-5 flex flex-col gap-3">
+            {lines.map((line) => (
+              <CartLineRow key={line.offerId} line={line}>
+                <p className="text-fg-muted">× {line.quantity}</p>
+              </CartLineRow>
+            ))}
+          </ul>
+        </div>
+        <OrderSummary lines={lines}>
+          <button
+            type="button"
+            onClick={() => {
+              setPlacing(true)
+              order.mutate(lines.map(({ offerId, quantity }) => ({ offerId, qty: quantity })))
+            }}
+            disabled={hasProblem || placing}
+            className={`${yellowButton} w-full justify-center disabled:opacity-50`}
+          >
+            Continue to payment
+          </button>
+          {order.isError && (
+            <p role="alert" className="mt-4 font-semibold text-region-other">
+              {order.error.message}
+            </p>
+          )}
+          <p className="mt-4 text-small text-fg-muted">
+            Your keys are reserved for 15 minutes while you pay.
+          </p>
+        </OrderSummary>
       </div>
-      <p className="mt-4 text-right text-small text-fg-muted">
-        Your keys are reserved for 15 minutes while you pay.
-      </p>
     </>
   )
 }

@@ -1,12 +1,14 @@
 import { Link } from 'react-router'
 import { yellowButton } from '../../design/buttons'
-import { formatPrice } from '../../design/formatPrice'
+import { Icon } from '../../design/Icon'
 import { LoadError } from '../../design/LoadError'
 import { LoadingBox } from '../../design/LoadingBox'
-import { MAX_QUANTITY, totalCents, type CartLine } from './cart'
+import { CheckoutSteps } from '../checkout/CheckoutSteps'
+import { MAX_QUANTITY, type CartLine } from './cart'
 import { CartLineRow } from './CartLineRow'
 import { removeFromCart, setQuantity } from './cartStore'
 import { EmptyCart } from './EmptyCart'
+import { OrderSummary } from './OrderSummary'
 import { useCartLines } from './useCartLines'
 
 export function CartPage({ serverUp }: { serverUp: boolean }) {
@@ -18,65 +20,79 @@ export function CartPage({ serverUp }: { serverUp: boolean }) {
   if (lines.length === 0) return <EmptyCart />
 
   const hasProblem = lines.some((line) => line.problem)
+  const wideButton = `${yellowButton} w-full justify-center`
   return (
     <>
-      <h1 className="text-heading font-bold">Your cart</h1>
-      <ul className="mt-6 flex flex-col gap-3">
-        {lines.map((line) => (
-          <CartLineRow key={line.offerId} line={line}>
-            <QuantitySelect line={line} />
-            <button
-              type="button"
-              onClick={() => removeFromCart([line.offerId])}
-              aria-label={`Remove ${line.offer?.product.title ?? 'this item'}`}
-              className="text-small text-fg-muted hover:text-fg hover:underline"
-            >
-              Remove
-            </button>
-          </CartLineRow>
-        ))}
-      </ul>
-      <div className="mt-6 flex flex-wrap items-center justify-end gap-x-6 gap-y-4">
-        {hasProblem && (
-          <p role="alert" className="font-semibold text-region-other">
-            Change or remove the marked items first.
-          </p>
-        )}
-        <p>
-          Total{' '}
-          <span className="ml-2 text-price font-extrabold">{formatPrice(totalCents(lines), 'EUR')}</span>
-        </p>
-        {hasProblem ? (
-          <button type="button" disabled className={`${yellowButton} opacity-50`}>
-            Checkout
-          </button>
-        ) : (
-          <Link to="/checkout" className={yellowButton}>
-            Checkout
-          </Link>
-        )}
+      <CheckoutSteps current={1} />
+      <div className="flex flex-col gap-gutter lg:grid lg:grid-cols-with-panel lg:items-start">
+        <div className="bg-row p-5">
+          <h1 className="text-section font-extrabold">My cart</h1>
+          <ul className="mt-5 flex flex-col gap-3">
+            {lines.map((line) => (
+              <CartLineRow key={line.offerId} line={line}>
+                <QuantityButtons line={line} />
+                <button
+                  type="button"
+                  onClick={() => removeFromCart([line.offerId])}
+                  aria-label={`Remove ${line.offer?.product.title ?? 'this item'}`}
+                  className="p-2 text-fg-muted hover:text-fg"
+                >
+                  <Icon name="trash" />
+                </button>
+              </CartLineRow>
+            ))}
+          </ul>
+        </div>
+        <OrderSummary lines={lines}>
+          {hasProblem ? (
+            <>
+              <button type="button" disabled className={`${wideButton} opacity-50`}>
+                Proceed to checkout
+              </button>
+              <p role="alert" className="mt-4 font-semibold text-region-other">
+                Change or remove the marked items first.
+              </p>
+            </>
+          ) : (
+            <Link to="/checkout" className={wideButton}>
+              Proceed to checkout
+            </Link>
+          )}
+        </OrderSummary>
       </div>
     </>
   )
 }
 
-function QuantitySelect({ line }: { line: CartLine }) {
-  if (!line.offer || line.offer.stock === 0) return null
-  const most = Math.min(line.offer.stock, MAX_QUANTITY)
-  // If there are fewer keys left than we want, our number must still be in the list.
-  const options = Array.from({ length: Math.max(most, line.quantity) }, (_, i) => i + 1)
+function QuantityButtons({ line }: { line: CartLine }) {
+  const { offer, offerId, quantity } = line
+  if (!offer || offer.stock === 0) return null
+  const most = Math.min(offer.stock, MAX_QUANTITY)
+  const button = 'size-8 font-extrabold hover:text-cta disabled:opacity-30'
   return (
-    <select
-      aria-label={`Quantity of ${line.offer.product.title}`}
-      value={line.quantity}
-      onChange={(event) => setQuantity(line.offerId, Number(event.target.value))}
-      className="h-control bg-surface-raised px-3 font-semibold"
-    >
-      {options.map((n) => (
-        <option key={n} value={n} disabled={n > most}>
-          {n}
-        </option>
-      ))}
-    </select>
+    <div role="group" aria-label={`Quantity of ${offer.product.title}`} className="flex items-center">
+      <button
+        type="button"
+        aria-label="One less"
+        disabled={quantity === 1}
+        // If there are fewer keys left than we want, this goes straight to what is left.
+        onClick={() => setQuantity(offerId, Math.min(quantity - 1, most))}
+        className={button}
+      >
+        −
+      </button>
+      <span aria-live="polite" className="min-w-6 text-center font-semibold">
+        {quantity}
+      </span>
+      <button
+        type="button"
+        aria-label="One more"
+        disabled={quantity >= most}
+        onClick={() => setQuantity(offerId, quantity + 1)}
+        className={button}
+      >
+        +
+      </button>
+    </div>
   )
 }

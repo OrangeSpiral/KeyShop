@@ -2,12 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { isNotFound, retryUnlessNotFound } from '../../api/client'
 import { confirmPayment, fetchPayment, type Payment } from '../../api/orders'
-import { plainButton, yellowButton } from '../../design/buttons'
+import { outlineButton, yellowButton } from '../../design/buttons'
 import { formatPrice } from '../../design/formatPrice'
 import { LoadError } from '../../design/LoadError'
 import { LoadingBox } from '../../design/LoadingBox'
 import { removeFromCart } from '../cart/cartStore'
 import { orderKey, ordersKey } from '../orders/orderKeys'
+import { CheckoutSteps } from './CheckoutSteps'
 
 // Plays the part of a payment provider's website.
 export function PaymentPage() {
@@ -44,40 +45,43 @@ function PayOrDecline({ payment, onError }: { payment: Payment; onError: () => v
   if (payment.status !== 'pending') return <Navigate to={orderPath} replace />
 
   return (
-    <div className="mx-auto max-w-md bg-surface p-6 md:p-10">
-      <h1 className="text-heading font-bold">Simulated payment</h1>
-      <p className="mt-4 text-fg-muted">
-        This is a demo. No money moves, and you don't have to enter anything.
-      </p>
-      <p className="mt-6 text-small text-fg-muted">Order {payment.orderId}</p>
-      <p className="mt-2 text-price font-extrabold">
-        {formatPrice(payment.amountCents, payment.currency)}
-      </p>
-      <p className="mt-4 text-small">Your keys are reserved until {formatTime(payment.reservedUntil)}.</p>
-      <div className="mt-6 flex gap-3">
-        <button
-          type="button"
-          onClick={() => confirm.mutate('success')}
-          disabled={confirm.isPending}
-          className={`${yellowButton} disabled:opacity-50`}
-        >
-          Pay
-        </button>
-        <button
-          type="button"
-          onClick={() => confirm.mutate('decline')}
-          disabled={confirm.isPending}
-          className={`${plainButton} disabled:opacity-50`}
-        >
-          Decline
-        </button>
-      </div>
-      {confirm.isError && (
-        <p role="alert" className="mt-4 font-semibold text-region-other">
-          {confirm.error.message}
+    <>
+      <CheckoutSteps current={3} />
+      <div className="mx-auto max-w-md bg-row p-6 md:p-10">
+        <h1 className="text-heading font-bold">Simulated payment</h1>
+        <p className="mt-4 text-fg-muted">
+          This is a demo. No money moves, and you don't have to enter anything.
         </p>
-      )}
-    </div>
+        <p className="mt-6 text-small text-fg-muted">Order {payment.orderId}</p>
+        <p className="mt-2 text-price font-extrabold">
+          {formatPrice(payment.amountCents, payment.currency)}
+        </p>
+        <p className="mt-4 text-small">Your keys are reserved until {formatTime(payment.reservedUntil)}.</p>
+        <div className="mt-6 flex gap-3">
+          <button
+            type="button"
+            onClick={() => confirm.mutate('success')}
+            disabled={confirm.isPending}
+            className={`${yellowButton} disabled:opacity-50`}
+          >
+            Pay
+          </button>
+          <button
+            type="button"
+            onClick={() => confirm.mutate('decline')}
+            disabled={confirm.isPending}
+            className={`${outlineButton} disabled:opacity-50`}
+          >
+            Decline
+          </button>
+        </div>
+        {confirm.isError && (
+          <p role="alert" className="mt-4 font-semibold text-region-other">
+            {confirm.error.message}
+          </p>
+        )}
+      </div>
+    </>
   )
 }
 

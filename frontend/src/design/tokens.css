@@ -10,6 +10,8 @@
 
   --text-heading: 1.875rem; /* 30px section titles, weight 700 */
   --text-heading--line-height: 1.25;
+  --text-banner: 2.75rem; /* 44px main homepage banner, weight 800 */
+  --text-banner--line-height: 1.1;
   --text-section: 1.125rem; /* 18px titles inside a page, weight 800 */
   --text-section--line-height: 1.25;
   --text-search: 1.1875rem; /* 19px search bar, weight 800 */
@@ -45,19 +47,21 @@
   --color-cta: #fad318; /* primary button: yellow with black text */
   --color-cta-fg: #000000;
   --color-positive: #84e916; /* cashback, savings */
-  --color-info: #63e3c2; /* badge background */
-  --color-region-eu: #23c299; /* region label: Europe */
+  --color-info: #63e3c2; /* badge background, product card border */
+  --color-region-eu: #23c299; /* region label: Global and Europe; also icons and the current step */
   --color-region-other: #e76a8c; /* region label: other single regions */
   --color-danger: #eb002e; /* errors, "Editor's Choice" ribbon */
 
   /* Shape and layout: Eneba is almost entirely square-cornered. */
   --radius-badge: 2px;
-  --grid-template-columns-product: minmax(0, 1fr) var(--spacing-buybox); /* product page */
+  --grid-template-columns-with-panel: minmax(0, 1fr) var(--spacing-panel); /* product, cart and checkout pages */
   --container-page: 1240px; /* max content width */
   --spacing-gutter: 20px; /* page side padding and card grid gap */
   --spacing-header: 97px; /* logo and search bar */
   --spacing-search: 55px; /* search bar height */
-  --spacing-buybox: 350px; /* price panel on the product page */
+  --spacing-panel: 350px; /* price or summary panel next to the content */
+  --spacing-banner: 285px; /* homepage banner height */
+  --spacing-card: 200px; /* product card in a homepage row */
   --container-searchbar: 550px; /* search bar width */
   --spacing-button: 35px; /* button height */
   --spacing-button-x: 10px; /* button side padding */

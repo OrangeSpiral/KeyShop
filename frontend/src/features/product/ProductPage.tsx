@@ -57,7 +57,7 @@ function Details({ product }: { product: ProductDetails }) {
   return (
     // On a phone the parts stand below each other, so the price comes before the
     // description. On a wide screen the price panel gets its own column.
-    <div className="flex flex-col gap-gutter lg:grid lg:grid-cols-product lg:items-start">
+    <div className="flex flex-col gap-gutter lg:grid lg:grid-cols-with-panel lg:items-start">
       <ProductHeader product={product} />
       <aside aria-label="Best price" className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <BuyBox offers={product.offers} />
