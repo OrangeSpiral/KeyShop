@@ -48,11 +48,16 @@ func withFixture(t *testing.T) pgx.Tx {
 	return tx
 }
 
+// fakeSales is a sales counter with a fixed answer.
+type fakeSales []int64
+
+func (s fakeSales) BestSelling(context.Context) ([]int64, error) { return s, nil }
+
 // get calls GET /api/products with the given query string.
 func get(t *testing.T, db DB, query string) (*httptest.ResponseRecorder, listResponse) {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	ListHandler(db)(rec, httptest.NewRequest("GET", "/api/products?"+query, nil))
+	ListHandler(db, fakeSales{5, 7, 2})(rec, httptest.NewRequest("GET", "/api/products?"+query, nil))
 	var body listResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("body is not JSON: %v", err)
@@ -94,6 +99,10 @@ func TestListFiltersAndSorts(t *testing.T) {
 			"dlc-steam witcher-steam witcher-xbox card-psn elden-steam elden-psn"},
 		{"most expensive first", "sort=price_desc",
 			"elden-steam elden-psn card-psn witcher-xbox witcher-steam dlc-steam"},
+		// Sold most: 5, 7 (not for sale now) and 2. The rest never sold: newest first.
+		{"most popular first", "sort=popular",
+			"dlc-steam witcher-xbox elden-steam elden-psn witcher-steam card-psn"},
+		{"most popular, filtered", "sort=popular&platform=steam", "dlc-steam elden-steam witcher-steam"},
 		{"past the last page", "page=2", ""},
 	}
 	for _, tt := range tests {
@@ -173,7 +182,7 @@ func TestListPagesDontOverlap(t *testing.T) {
 
 func TestParseListQueryRejectsBadInput(t *testing.T) {
 	for _, query := range []string{
-		"platform=sega", "platform=steam&platform=", "region=moon", "type=book", "sort=popular", "sort=",
+		"platform=sega", "platform=steam&platform=", "region=moon", "type=book", "sort=best", "sort=",
 		"page=0", "page=-1", "page=two", "page=10001",
 		"price_min=-1", "price_min=9.99", "price_max=cheap", "price_max=1000000", "price_max=",
 	} {

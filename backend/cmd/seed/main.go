@@ -1,4 +1,4 @@
-// Command seed clears the catalog tables and refills them with demo data.
+// Command seed clears the catalog and homepage tables and refills them with demo data.
 // The data is the same on every run.
 //
 //	go run ./cmd/seed         # DATABASE_URL
@@ -83,14 +83,21 @@ func isLocal(host string) bool {
 func confirm(in io.Reader, out io.Writer, host, database string) bool {
 	fmt.Fprintf(out, "WARNING: this is a live database, not one on this computer.\n")
 	fmt.Fprintf(out, "  host:     %s\n  database: %s\n", host, database)
-	fmt.Fprintf(out, "Seeding deletes every product, offer and seller in it and adds the demo data again.\n")
+	fmt.Fprintf(out, "Seeding deletes every product, offer, seller, sales number and homepage block in it and adds the demo data again.\n")
 	fmt.Fprintf(out, "Type the database name (%s) to continue: ", database)
 	answer, _ := bufio.NewReader(in).ReadString('\n')
 	return strings.TrimSpace(answer) == database
 }
 
-// write replaces everything in the catalog tables with the given data.
+// write replaces everything in the catalog and homepage tables with the given data.
 func write(ctx context.Context, tx pgx.Tx, data catalogData) error {
+	if err := writeCatalog(ctx, tx, data); err != nil {
+		return err
+	}
+	return writeHomepage(ctx, tx, data)
+}
+
+func writeCatalog(ctx context.Context, tx pgx.Tx, data catalogData) error {
 	_, err := tx.Exec(ctx, `TRUNCATE catalog.product_aliases, catalog.offers, catalog.products, catalog.sellers RESTART IDENTITY`)
 	if err != nil {
 		return fmt.Errorf("clear catalog: %w", err)
@@ -137,6 +144,57 @@ func write(ctx context.Context, tx pgx.Tx, data catalogData) error {
 		}))
 	if err != nil {
 		return fmt.Errorf("copy aliases: %w", err)
+	}
+	return nil
+}
+
+// writeHomepage fills the homepage's layout and the tables its blocks read.
+func writeHomepage(ctx context.Context, tx pgx.Tx, data catalogData) error {
+	_, err := tx.Exec(ctx, `TRUNCATE analytics.product_sales, marketing.banners, promo.deals, homepage.homepage_layout RESTART IDENTITY`)
+	if err != nil {
+		return fmt.Errorf("clear homepage: %w", err)
+	}
+
+	_, err = tx.CopyFrom(ctx, pgx.Identifier{"analytics", "product_sales"},
+		[]string{"product_id", "units_sold"},
+		pgx.CopyFromSlice(len(data.sales), func(i int) ([]any, error) {
+			return []any{int64(i + 1), data.sales[i]}, nil
+		}))
+	if err != nil {
+		return fmt.Errorf("copy sales: %w", err)
+	}
+
+	now := time.Now()
+	_, err = tx.CopyFrom(ctx, pgx.Identifier{"promo", "deals"},
+		[]string{"offer_id", "discount_pct", "ends_at"},
+		pgx.CopyFromSlice(len(data.deals), func(i int) ([]any, error) {
+			d := data.deals[i]
+			return []any{d.offerID, d.discountPct, now.AddDate(0, 0, d.days)}, nil
+		}))
+	if err != nil {
+		return fmt.Errorf("copy deals: %w", err)
+	}
+
+	_, err = tx.CopyFrom(ctx, pgx.Identifier{"marketing", "banners"},
+		[]string{"position", "title", "subtitle", "image_url", "cta_url", "active_from"},
+		pgx.CopyFromSlice(len(banners), func(i int) ([]any, error) {
+			b := banners[i]
+			// Since yesterday, in case the clocks of this computer and the database differ.
+			return []any{i + 1, b.title, b.subtitle, b.imageURL, b.ctaURL, now.AddDate(0, 0, -1)}, nil
+		}))
+	if err != nil {
+		return fmt.Errorf("copy banners: %w", err)
+	}
+
+	_, err = tx.CopyFrom(ctx, pgx.Identifier{"homepage", "homepage_layout"},
+		[]string{"position", "block_type", "title", "config"},
+		pgx.CopyFromSlice(len(layout), func(i int) ([]any, error) {
+			b := layout[i]
+			// Steps of 10 leave room to move a block in between by hand.
+			return []any{(i + 1) * 10, b.blockType, b.title, b.config}, nil
+		}))
+	if err != nil {
+		return fmt.Errorf("copy layout: %w", err)
 	}
 	return nil
 }

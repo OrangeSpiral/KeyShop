@@ -11,11 +11,15 @@ import (
 	"syscall"
 	"time"
 
+	"marketplace/internal/analytics"
 	"marketplace/internal/catalog"
 	"marketplace/internal/health"
+	"marketplace/internal/homepage"
+	"marketplace/internal/marketing"
 	"marketplace/internal/platform/config"
 	"marketplace/internal/platform/db"
 	"marketplace/internal/platform/httpx"
+	"marketplace/internal/promo"
 )
 
 func main() {
@@ -51,9 +55,19 @@ func run() error {
 	}
 	cancel()
 
+	// The modules that need each other are connected here.
+	sales := analytics.Sales{DB: pool}
+	products := catalog.Reader{DB: pool}
+	blocks := map[string]homepage.BlockProvider{
+		"hero_banner":  marketing.HeroBanner{DB: pool},
+		"best_sellers": analytics.BestSellers{Sales: sales, Catalog: products},
+		"deals":        promo.Deals{DB: pool, Catalog: products},
+	}
+
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/health", health.Handler(pool, 2*time.Second))
-	mux.Handle("GET /api/products", catalog.ListHandler(pool))
+	mux.Handle("GET /api/homepage", homepage.Handler(pool, blocks))
+	mux.Handle("GET /api/products", catalog.ListHandler(pool, sales))
 	mux.Handle("GET /api/products/{slug}", catalog.ProductHandler(pool))
 	mux.Handle("GET /api/search/suggest", catalog.SuggestHandler(pool))
 	mux.Handle("GET /api/covers/{file}", catalog.CoverHandler(pool))

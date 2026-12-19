@@ -48,7 +48,8 @@ type Filter struct {
 
 // Sort orders for List. Anything else sorts by newest.
 const (
-	SortRelevance = "relevance" // the order of Filter.IDs; without IDs it is the same as newest
+	SortRelevance = "relevance" // the order in which Search found them
+	SortPopular   = "popular"   // most sold first
 	SortNewest    = "newest"
 	SortPriceAsc  = "price_asc"
 	SortPriceDesc = "price_desc"
@@ -90,21 +91,26 @@ func (f Filter) args() []any {
 	return []any{f.Platforms, f.Regions, f.Types, f.Genres, f.PriceMinCents, f.PriceMaxCents, f.IDs}
 }
 
+// The database doesn't know the order for "relevance" and "popular": $9 is the
+// list of IDs in that order. A product that isn't in it has no position (NULL),
+// and Postgres puts NULLs last.
+//
 // A CASE that doesn't match is NULL for every row, so it doesn't affect the
 // order. Ending on the unique id keeps equal rows in the same order on every
 // page; otherwise a product could show up on two pages, or on none.
 const listSQL = filteredSQL + `
 SELECT id, slug, title, platform, region, type, cover_url, price, currency, offers
 FROM filtered
-ORDER BY CASE WHEN $8 = 'relevance' THEN array_position($7, id) END ASC,
+ORDER BY CASE WHEN $8 IN ('relevance', 'popular') THEN array_position($9::bigint[], id) END ASC,
          CASE WHEN $8 = 'price_asc' THEN price END ASC,
          CASE WHEN $8 = 'price_desc' THEN price END DESC,
          release_date DESC NULLS LAST, id
-LIMIT $9 OFFSET $10`
+LIMIT $10 OFFSET $11`
 
 // List returns one page (starting at 1) of the products that match the filter.
-func List(ctx context.Context, db DB, f Filter, sort string, page int) ([]Product, error) {
-	return queryProducts(ctx, db, listSQL, append(f.args(), sort, PageSize, (page-1)*PageSize)...)
+// order is only used by SortRelevance and SortPopular: product IDs, first to last.
+func List(ctx context.Context, db DB, f Filter, sort string, order []int64, page int) ([]Product, error) {
+	return queryProducts(ctx, db, listSQL, append(f.args(), sort, order, PageSize, (page-1)*PageSize)...)
 }
 
 // queryProducts runs a query that returns productColumns.

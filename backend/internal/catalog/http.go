@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -19,7 +20,7 @@ var (
 	platforms = []string{"steam", "xbox", "psn", "nintendo", "ea", "ubisoft"}
 	regions   = []string{"global", "eu", "na", "latam"}
 	types     = []string{"game", "dlc", "gift_card", "subscription"}
-	sorts     = []string{SortRelevance, SortNewest, SortPriceAsc, SortPriceDesc}
+	sorts     = []string{SortRelevance, SortPopular, SortNewest, SortPriceAsc, SortPriceDesc}
 )
 
 const (
@@ -51,9 +52,16 @@ type facets struct {
 	Region   []FacetValue `json:"region"`
 }
 
+// Sales says what sells best. The sales counter belongs to another module, which
+// main.go passes in.
+type Sales interface {
+	// BestSelling returns product IDs, the most sold first.
+	BestSelling(ctx context.Context) ([]int64, error)
+}
+
 // ListHandler serves GET /api/products: one page of products, plus what the
 // store's filters need. The parameters are in PLAN.md §6.
-func ListHandler(db DB) http.HandlerFunc {
+func ListHandler(db DB, sales Sales) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		text, err := parseSearchText(r.URL.Query())
 		if err != nil {
@@ -81,7 +89,14 @@ func ListHandler(db DB) http.HandlerFunc {
 				res.SearchedAs = &searchedAs{Text: found.Text, Platforms: found.Platforms}
 			}
 		}
-		if res.Items, err = List(ctx, db, f, sort, page); err != nil {
+		order := f.IDs // for SortRelevance
+		if sort == SortPopular {
+			if order, err = sales.BestSelling(ctx); err != nil {
+				writeInternalError(w, r, err)
+				return
+			}
+		}
+		if res.Items, err = List(ctx, db, f, sort, order, page); err != nil {
 			writeInternalError(w, r, err)
 			return
 		}

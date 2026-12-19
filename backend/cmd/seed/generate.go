@@ -13,6 +13,8 @@ type catalogData struct {
 	products []product
 	offers   []offer
 	aliases  []alias
+	sales    []int64 // units sold, per product in the same order
+	deals    []deal
 }
 
 type seller struct {
@@ -32,6 +34,12 @@ type product struct {
 type offer struct {
 	productID, sellerID int64 // position in the products/sellers list + 1
 	priceCents          int64
+}
+
+type deal struct {
+	offerID     int64 // position in the offers list + 1
+	discountPct int
+	days        int // how long it runs, counted from the moment of seeding
 }
 
 type alias struct {
@@ -72,7 +80,39 @@ func generate() catalogData {
 			data.aliases = append(data.aliases, alias{productID: int64(i + 1), alias: a})
 		}
 	}
+
+	// A second source of numbers: one more number from rng would change every
+	// price after it.
+	salesRng := rand.New(rand.NewPCG(2027, 2))
+	for _, p := range data.products {
+		most := int64(500)
+		if p.kind == "game" {
+			most = 5000
+		}
+		data.sales = append(data.sales, salesRng.Int64N(most))
+	}
+	data.deals = makeDeals(data)
 	return data
+}
+
+// makeDeals puts each discount from content.go on the product's cheapest offer.
+func makeDeals(data catalogData) []deal {
+	cheapest := map[string]int{} // slug → position in data.offers
+	for i, o := range data.offers {
+		slug := data.products[o.productID-1].slug
+		if best, ok := cheapest[slug]; !ok || o.priceCents < data.offers[best].priceCents {
+			cheapest[slug] = i
+		}
+	}
+	var deals []deal
+	for _, d := range discounts {
+		i, ok := cheapest[d.slug]
+		if !ok {
+			panic("content.go: no product " + d.slug) // a typo in our own list
+		}
+		deals = append(deals, deal{offerID: int64(i + 1), discountPct: d.pct, days: d.days})
+	}
+	return deals
 }
 
 func makeSellers(rng *rand.Rand) []seller {

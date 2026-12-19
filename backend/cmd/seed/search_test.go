@@ -33,7 +33,7 @@ func search(t *testing.T, tx pgx.Tx, text string, f catalog.Filter) []catalog.Pr
 	if f.Platforms == nil {
 		f.Platforms = found.Platforms
 	}
-	products, err := catalog.List(context.Background(), tx, f, catalog.SortRelevance, 1)
+	products, err := catalog.List(context.Background(), tx, f, catalog.SortRelevance, found.IDs, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

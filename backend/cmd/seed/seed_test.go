@@ -137,6 +137,18 @@ func TestWrite(t *testing.T) {
 		t.Errorf("got %d products, %d offers, %d sellers, %d aliases", products, offers, sellers, aliases)
 	}
 
+	var sales, deals, bannerCount, blocks int
+	err = tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM analytics.product_sales),
+		(SELECT count(*) FROM promo.deals), (SELECT count(*) FROM marketing.banners),
+		(SELECT count(*) FROM homepage.homepage_layout)`).
+		Scan(&sales, &deals, &bannerCount, &blocks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sales != len(data.products) || deals != len(discounts) || bannerCount != len(banners) || blocks != len(layout) {
+		t.Errorf("got %d sales, %d deals, %d banners, %d blocks", sales, deals, bannerCount, blocks)
+	}
+
 	// Offers point at products by position, so check the IDs really line up.
 	last := len(data.products)
 	var slug string
