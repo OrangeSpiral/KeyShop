@@ -30,7 +30,8 @@ frontend/   React app: app/ (shell, wake-up banner), api/ (fetch client, wake lo
             design/ (tokens.css + shared components), features/<name>/
 backend/    cmd/api, cmd/seed, internal/<module>/, internal/platform/ (config, db, httpx),
             migrations/, scripts/migrate.ps1
-docs/       chat-log.md (required deliverable)
+docs/       chat-log/ (required deliverable, one file per session, generated)
+scripts/    export-chat-log.mjs
 ```
 
 ## Run and test
@@ -59,6 +60,9 @@ npm run dev                  # http://localhost:5173, proxies /api to :8080
 npm run typecheck
 npm run lint
 npm test
+
+# chat log (from the repo root)
+node scripts/export-chat-log.mjs   # sessions -> docs/chat-log/, secrets redacted; re-run to refresh
 ```
 
 Keep this section up to date when commands change.

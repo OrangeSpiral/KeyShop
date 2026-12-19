@@ -354,7 +354,8 @@ is a demo and not affiliated with Eneba. It's responsive, with the header search
   migrations/        SQL migrations (one schema per module)
   scripts/migrate.ps1  runs golang-migrate with the URL from .env
 /README.md           setup, architecture, scope justification, AI usage notes, cold-start note
-/docs/chat-log.md    exported agent conversations (a required deliverable)
+/docs/chat-log/      exported agent conversations, one file per session (a required deliverable)
+/scripts/export-chat-log.mjs  generates docs/chat-log/ and redacts secrets
 /PLAN.md, /CLAUDE.md
 ```
 
@@ -397,7 +398,7 @@ justification and cold-start note, and every **[core]** criterion in §4.
 | Simulated payment looks trivial | It goes through the same `PaymentProvider` interface and idempotent `Fulfil` path a real webhook would; C6/C7/C10 show it |
 | Cross-origin cookie issues | Same-origin through Vercel rewrites |
 | Scope creep on styling | Fix the tokens on day 1; polish only on day 6 |
-| Losing the chat log | Export the session transcript at the end of each working day into `docs/chat-log.md` |
+| Losing the chat log | Run `node scripts/export-chat-log.mjs` at the end of each session; it writes one file per session into `docs/chat-log/` |
 
 ---
 
@@ -428,3 +429,4 @@ background jobs.
 | 2026-12-18 | Design tokens live in `tokens.css` (Tailwind v4 `@theme`), not `tokens.ts` |
 | 2026-12-18 | `/api/health` is always `200` with a `db` field; the frontend waits for `db: ok` |
 | 2026-12-18 | Local development uses a native PostgreSQL 19 install |
+| 2026-12-19 | The chat log is a folder, `docs/chat-log/`, with one generated file per session, not a single `docs/chat-log.md` |
