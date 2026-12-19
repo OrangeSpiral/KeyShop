@@ -367,6 +367,12 @@ Render's free server sleeps when nobody uses it. The page waits for `/api/health
 awake before asking for products, and shows grey boxes and a banner meanwhile
 ([wake.ts](../frontend/src/api/wake.ts), [WakeUpBanner.tsx](../frontend/src/app/WakeUpBanner.tsx)).
 
+**Why does the health check open three database connections?**
+The three homepage blocks load at the same time, so each needs its own connection. Right after a
+sleep there was only one. The other blocks first had to open one, which could take longer than the
+300 ms they get, and then they were left out until you reloaded. Now `/api/health` only says the
+database is ready once three connections are open ([ready.go](../backend/internal/platform/db/ready.go)).
+
 ## See it yourself
 
 1. Open the store, press F12 and choose the **Network** tab.
@@ -390,6 +396,7 @@ not one per letter.
 | [homepage_test.go (homepage)](../backend/internal/homepage/homepage_test.go) | The layout decides; failing and slow blocks are left out (H1 to H5) |
 | [homepage_test.go (seed)](../backend/cmd/seed/homepage_test.go) | Every block of the demo homepage has content |
 | [banners_test.go](../backend/internal/marketing/banners_test.go), [deals_test.go](../backend/internal/promo/deals_test.go), [sales_test.go](../backend/internal/analytics/sales_test.go) | What each block contains, such as no ended deals (H7) |
+| [ready_test.go](../backend/internal/platform/db/ready_test.go) | The health check opens enough connections, and replaces the ones that closed during a sleep |
 | [auth_test.go](../backend/internal/auth/auth_test.go) | Register, login, logout, expired sessions, bad input, and that nothing secret is stored as it is |
 | [storeQuery.test.ts](../frontend/src/features/catalog/storeQuery.test.ts) | Reading and building the URL, including bad values |
 | [moveSelection.test.ts](../frontend/src/features/search/moveSelection.test.ts) | The arrow keys in the suggestions |

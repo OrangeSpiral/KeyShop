@@ -17,10 +17,7 @@ import (
 // Without TEST_DATABASE_URL the test is skipped.
 func Begin(t *testing.T) pgx.Tx {
 	t.Helper()
-	url := databaseURL(t)
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL is not set")
-	}
+	url := URL(t)
 
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, url)
@@ -37,9 +34,9 @@ func Begin(t *testing.T) pgx.Tx {
 	return tx
 }
 
-// databaseURL reads TEST_DATABASE_URL. "go test" runs in the package's own
+// URL returns TEST_DATABASE_URL, and skips the test without it. "go test" runs in the package's own
 // folder, so it looks for .env there and in each folder above, up to the repo root.
-func databaseURL(t *testing.T) string {
+func URL(t *testing.T) string {
 	t.Helper()
 	dir := "."
 	for range 6 {
@@ -52,5 +49,9 @@ func databaseURL(t *testing.T) string {
 		}
 		dir = filepath.Join(dir, "..")
 	}
-	return os.Getenv("TEST_DATABASE_URL")
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	return url
 }

@@ -169,6 +169,8 @@ a minute. A visitor, or an evaluator, could easily think the site is broken. Mit
    anything, so the wake-up starts right away. Health always answers `200` while the process
    is up (so Render's health check passes) with `{ status, db: "ok" | "unavailable" }`. The
    frontend counts the server as up only when `db` is `ok`, which also covers Neon resuming.
+   `ok` means three database connections are open, one per homepage block. Otherwise the first
+   homepage after a sleep would spend its 300 ms per block on connecting, and lose blocks.
 2. **Say what's happening.** If `/api/health` hasn't answered within **3 s**, a full-width
    banner says *"Waking up the server. Free hosting sleeps when idle, so the first load can
    take up to a minute."* It shows a spinner and the seconds elapsed. Pages render their
@@ -464,3 +466,4 @@ background jobs.
 | 2026-12-19 | Platform words in a search ("hades steam key") become a visible platform filter instead of being ignored. "Retry without extra words" stays, but only for words like "key" and "cheap" |
 | 2026-12-19 | New dependency `golang.org/x/crypto`, for Argon2id password hashing: Go's standard library doesn't have it |
 | 2026-12-19 | An offer's price is always the real price. A deal only adds the discount and end date, and the crossed-out old price is calculated from them |
+| 2026-12-19 | `/api/health` opens three database connections before it says `db: ok`, because the first homepage after a sleep could miss a block. The 300 ms block timeout stays |

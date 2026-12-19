@@ -66,7 +66,7 @@ func run() error {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("GET /api/health", health.Handler(pool, 2*time.Second))
+	mux.Handle("GET /api/health", health.Handler(db.NewReady(pool), 2*time.Second))
 	mux.Handle("GET /api/homepage", homepage.Handler(pool, blocks))
 	mux.Handle("GET /api/products", catalog.ListHandler(pool, sales))
 	mux.Handle("GET /api/products/{slug}", catalog.ProductHandler(pool))
