@@ -36,9 +36,9 @@ export const typeNames: Record<ProductType, string> = {
   subscription: 'Subscriptions',
 }
 
-// One colour per kind of region, so a region-locked key stands out.
+// Green works in Europe, so a key that doesn't stands out.
 export const regionColors: Record<Region, string> = {
-  global: 'text-fg-soft',
+  global: 'text-region-eu',
   eu: 'text-region-eu',
   na: 'text-region-other',
   latam: 'text-region-other',
