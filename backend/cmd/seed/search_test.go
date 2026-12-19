@@ -16,7 +16,7 @@ import (
 func seeded(t *testing.T) pgx.Tx {
 	t.Helper()
 	tx := testdb.Begin(t)
-	if err := write(context.Background(), tx, generate()); err != nil {
+	if err := write(context.Background(), tx, generate(), testCipher(t)); err != nil {
 		t.Fatal(err)
 	}
 	return tx

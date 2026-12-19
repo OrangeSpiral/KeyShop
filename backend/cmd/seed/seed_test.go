@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"marketplace/internal/checkout"
 	"marketplace/internal/platform/testdb"
 )
 
@@ -47,6 +48,21 @@ func TestGenerate(t *testing.T) {
 	for i, p := range data.products {
 		if n := offersPerProduct[int64(i+1)]; n < 2 || n > 6 {
 			t.Errorf("%s has %d offers, want 2 to 6", p.slug, n)
+		}
+	}
+
+	keysPerOffer := map[int64]int{}
+	codes := map[string]bool{}
+	for _, k := range data.keys {
+		keysPerOffer[k.offerID]++
+		if codes[k.code] {
+			t.Errorf("key %s is there twice", k.code)
+		}
+		codes[k.code] = true
+	}
+	for i := range data.offers {
+		if n := keysPerOffer[int64(i+1)]; n < 2 || n > 20 {
+			t.Errorf("offer %d has %d keys, want 2 to 20", i+1, n)
 		}
 	}
 
@@ -114,13 +130,22 @@ func TestConfirm(t *testing.T) {
 	}
 }
 
+func testCipher(t *testing.T) checkout.KeyCipher {
+	t.Helper()
+	c, err := checkout.NewKeyCipher(strings.Repeat("A", 43) + "=") // 32 zero bytes
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
 // Seeds twice, because the second run has to clear the first one's rows.
 func TestWrite(t *testing.T) {
 	ctx := context.Background()
 	tx := testdb.Begin(t)
 	data := generate()
 	for range 2 {
-		if err := write(ctx, tx, data); err != nil {
+		if err := write(ctx, tx, data, testCipher(t)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -147,6 +172,22 @@ func TestWrite(t *testing.T) {
 	}
 	if sales != len(data.products) || deals != len(discounts) || bannerCount != len(banners) || blocks != len(layout) {
 		t.Errorf("got %d sales, %d deals, %d banners, %d blocks", sales, deals, bannerCount, blocks)
+	}
+
+	// A key in the database is encrypted, and belongs to the right offer.
+	first := data.keys[0]
+	var encrypted []byte
+	var keyCount int
+	err = tx.QueryRow(ctx, `SELECT code_encrypted, (SELECT count(*) FROM commerce.keys)
+		FROM commerce.keys WHERE offer_id = $1 ORDER BY id LIMIT 1`, first.offerID).Scan(&encrypted, &keyCount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, err := testCipher(t).Decrypt(encrypted); code != first.code || err != nil {
+		t.Errorf("the first key is %q (%v), want %q", code, err, first.code)
+	}
+	if strings.Contains(string(encrypted), "DEMO") || keyCount != len(data.keys) {
+		t.Errorf("%d keys, the first one stored as %q", keyCount, encrypted)
 	}
 
 	// Offers point at products by position, so check the IDs really line up.

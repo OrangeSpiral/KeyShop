@@ -1,5 +1,5 @@
-// Command seed clears the catalog and homepage tables and refills them with demo data.
-// The data is the same on every run.
+// Command seed clears the catalog, homepage, key and order tables and refills them
+// with demo data. The data is the same on every run. Accounts stay.
 //
 //	go run ./cmd/seed         # DATABASE_URL
 //	go run ./cmd/seed -prod   # PROD_DATABASE_URL (Neon)
@@ -20,6 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"marketplace/internal/checkout"
 	"marketplace/internal/platform/config"
 )
 
@@ -34,6 +35,11 @@ func main() {
 
 func run(prod bool) error {
 	cfg, err := config.Load() // also loads .env, which holds PROD_DATABASE_URL
+	if err != nil {
+		return err
+	}
+	// The API has to use the same secret, or it can't read the keys.
+	keyCipher, err := checkout.NewKeyCipher(cfg.KeySecret)
 	if err != nil {
 		return err
 	}
@@ -65,12 +71,12 @@ func run(prod bool) error {
 
 	// All in one transaction: if anything fails, the old data is still there.
 	data := generate()
-	err = pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error { return write(ctx, tx, data) })
+	err = pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error { return write(ctx, tx, data, keyCipher) })
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Seeded %s on %s: %d products, %d offers, %d sellers\n",
-		connCfg.Database, connCfg.Host, len(data.products), len(data.offers), len(data.sellers))
+	fmt.Printf("Seeded %s on %s: %d products, %d offers, %d sellers, %d keys\n",
+		connCfg.Database, connCfg.Host, len(data.products), len(data.offers), len(data.sellers), len(data.keys))
 	return nil
 }
 
@@ -84,17 +90,39 @@ func confirm(in io.Reader, out io.Writer, host, database string) bool {
 	fmt.Fprintf(out, "WARNING: this is a live database, not one on this computer.\n")
 	fmt.Fprintf(out, "  host:     %s\n  database: %s\n", host, database)
 	fmt.Fprintf(out, "Seeding deletes every product, offer, seller, sales number and homepage block in it and adds the demo data again.\n")
+	fmt.Fprintf(out, "It also deletes every KEY and every ORDER that users placed. Their accounts stay.\n")
 	fmt.Fprintf(out, "Type the database name (%s) to continue: ", database)
 	answer, _ := bufio.NewReader(in).ReadString('\n')
 	return strings.TrimSpace(answer) == database
 }
 
-// write replaces everything in the catalog and homepage tables with the given data.
-func write(ctx context.Context, tx pgx.Tx, data catalogData) error {
+// write replaces everything in the catalog and homepage tables with the given data,
+// and deletes all orders.
+func write(ctx context.Context, tx pgx.Tx, data catalogData, keyCipher checkout.KeyCipher) error {
 	if err := writeCatalog(ctx, tx, data); err != nil {
 		return err
 	}
-	return writeHomepage(ctx, tx, data)
+	if err := writeHomepage(ctx, tx, data); err != nil {
+		return err
+	}
+	return writeKeys(ctx, tx, data.keys, keyCipher)
+}
+
+// writeKeys also deletes the orders, because they belong to the old offers and keys.
+func writeKeys(ctx context.Context, tx pgx.Tx, keys []key, keyCipher checkout.KeyCipher) error {
+	_, err := tx.Exec(ctx, `TRUNCATE commerce.keys, commerce.payments, commerce.order_items, commerce.orders RESTART IDENTITY`)
+	if err != nil {
+		return fmt.Errorf("clear orders and keys: %w", err)
+	}
+	_, err = tx.CopyFrom(ctx, pgx.Identifier{"commerce", "keys"},
+		[]string{"offer_id", "code_encrypted"},
+		pgx.CopyFromSlice(len(keys), func(i int) ([]any, error) {
+			return []any{keys[i].offerID, keyCipher.Encrypt(keys[i].code)}, nil
+		}))
+	if err != nil {
+		return fmt.Errorf("copy keys: %w", err)
+	}
+	return nil
 }
 
 func writeCatalog(ctx context.Context, tx pgx.Tx, data catalogData) error {

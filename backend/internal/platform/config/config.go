@@ -14,6 +14,7 @@ import (
 type Config struct {
 	Port        string
 	DatabaseURL string
+	KeySecret   string // encrypts the product keys; checkout.NewKeyCipher checks it
 }
 
 // Load reads the config. It looks for a .env file in the current directory
@@ -32,6 +33,7 @@ func Load() (Config, error) {
 	cfg := Config{
 		Port:        getenv("PORT", "8080"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
+		KeySecret:   os.Getenv("KEY_ENCRYPTION_KEY"),
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, errors.New("DATABASE_URL is not set: copy .env.example to .env and fill it in")

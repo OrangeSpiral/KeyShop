@@ -15,6 +15,7 @@ type catalogData struct {
 	aliases  []alias
 	sales    []int64 // units sold, per product in the same order
 	deals    []deal
+	keys     []key
 }
 
 type seller struct {
@@ -40,6 +41,11 @@ type deal struct {
 	offerID     int64 // position in the offers list + 1
 	discountPct int
 	days        int // how long it runs, counted from the moment of seeding
+}
+
+type key struct {
+	offerID int64 // position in the offers list + 1
+	code    string
 }
 
 type alias struct {
@@ -92,7 +98,29 @@ func generate() catalogData {
 		data.sales = append(data.sales, salesRng.Int64N(most))
 	}
 	data.deals = makeDeals(data)
+	data.keys = makeKeys(len(data.offers))
 	return data
+}
+
+// makeKeys gives every offer 2 to 20 keys. They start with DEMO, so nobody can
+// mistake them for real ones.
+func makeKeys(offers int) []key {
+	const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // without I, O, 0 and 1, which look alike
+	rng := rand.New(rand.NewPCG(2027, 3))
+	var keys []key
+	for i := range offers {
+		for range 2 + rng.IntN(19) {
+			code := "DEMO"
+			for range 3 {
+				code += "-"
+				for range 4 {
+					code += string(letters[rng.IntN(len(letters))])
+				}
+			}
+			keys = append(keys, key{offerID: int64(i + 1), code: code})
+		}
+	}
+	return keys
 }
 
 // makeDeals puts each discount from content.go on the product's cheapest offer.

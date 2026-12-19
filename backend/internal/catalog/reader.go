@@ -24,16 +24,18 @@ func (r Reader) ProductsByID(ctx context.Context, ids []int64) ([]Product, error
 	return queryProducts(ctx, r.DB, byIDSQL, ids)
 }
 
-// OfferedProduct is a product together with the price of one particular offer.
+// OfferedProduct is a product together with one particular offer for it.
 type OfferedProduct struct {
 	Product    Product
+	SellerName string
 	PriceCents int64
 }
 
 const activeOffersSQL = `
-SELECT id, product_id, price_cents
-FROM catalog.offers
-WHERE id = ANY($1) AND is_active`
+SELECT o.id, o.product_id, s.name, o.price_cents
+FROM catalog.offers o
+JOIN catalog.sellers s ON s.id = o.seller_id
+WHERE o.id = ANY($1) AND o.is_active`
 
 // ProductsByOffer returns the product of each offer, by offer ID. Offers that
 // aren't active are left out.
@@ -42,7 +44,11 @@ func (r Reader) ProductsByOffer(ctx context.Context, offerIDs []int64) (map[int6
 	if err != nil {
 		return nil, fmt.Errorf("query offers by id: %w", err)
 	}
-	type offerRow struct{ ID, ProductID, PriceCents int64 }
+	type offerRow struct {
+		ID, ProductID int64
+		SellerName    string
+		PriceCents    int64
+	}
 	offers, err := pgx.CollectRows(rows, pgx.RowToStructByPos[offerRow])
 	if err != nil {
 		return nil, fmt.Errorf("read offers by id: %w", err)
@@ -63,7 +69,7 @@ func (r Reader) ProductsByOffer(ctx context.Context, offerIDs []int64) (map[int6
 
 	found := map[int64]OfferedProduct{}
 	for _, o := range offers {
-		found[o.ID] = OfferedProduct{Product: byID[o.ProductID], PriceCents: o.PriceCents}
+		found[o.ID] = OfferedProduct{Product: byID[o.ProductID], SellerName: o.SellerName, PriceCents: o.PriceCents}
 	}
 	return found, nil
 }

@@ -33,6 +33,7 @@ type Offer struct {
 	PriceCents int64  `json:"priceCents"`
 	Currency   string `json:"currency"`
 	Seller     Seller `json:"seller"`
+	Stock      int    `json:"stock"` // keys that can be bought now; ProductHandler fills it in
 }
 
 // Seller is the part of a seller that buyers see next to an offer.
@@ -102,7 +103,7 @@ func offers(ctx context.Context, db DB, productID int64) ([]Offer, error) {
 }
 
 // ProductHandler serves GET /api/products/{slug}.
-func ProductHandler(db DB) http.HandlerFunc {
+func ProductHandler(db DB, stock Stock) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		product, err := Get(r.Context(), db, r.PathValue("slug"))
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -112,6 +113,18 @@ func ProductHandler(db DB) http.HandlerFunc {
 		if err != nil {
 			writeInternalError(w, r, err)
 			return
+		}
+		var offerIDs []int64
+		for _, o := range product.Offers {
+			offerIDs = append(offerIDs, o.ID)
+		}
+		inStock, err := stock.Stock(r.Context(), offerIDs)
+		if err != nil {
+			writeInternalError(w, r, err)
+			return
+		}
+		for i, o := range product.Offers {
+			product.Offers[i].Stock = inStock[o.ID]
 		}
 		httpx.WriteJSON(w, http.StatusOK, product)
 	}

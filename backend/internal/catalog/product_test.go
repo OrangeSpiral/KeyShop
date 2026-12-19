@@ -9,11 +9,16 @@ import (
 	"testing"
 )
 
+// fakeStock has a fixed number of keys for some offers.
+type fakeStock map[int64]int
+
+func (s fakeStock) Stock(context.Context, []int64) (map[int64]int, error) { return s, nil }
+
 // getProduct calls GET /api/products/{slug} through a router, which fills in {slug}.
 func getProduct(t *testing.T, db DB, slug string) (*httptest.ResponseRecorder, ProductDetails) {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.Handle("GET /api/products/{slug}", ProductHandler(db))
+	mux.Handle("GET /api/products/{slug}", ProductHandler(db, fakeStock{}))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/products/"+slug, nil))
 	var body ProductDetails

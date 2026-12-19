@@ -17,7 +17,7 @@ type DB interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-// Sales reads the sales counter.
+// Sales reads and raises the sales counter.
 type Sales struct{ DB DB }
 
 const bestSellingSQL = `
@@ -38,6 +38,19 @@ func (s Sales) BestSelling(ctx context.Context) ([]int64, error) {
 		return nil, fmt.Errorf("read sales: %w", err)
 	}
 	return ids, nil
+}
+
+const addSoldSQL = `
+INSERT INTO analytics.product_sales AS s (product_id, units_sold) VALUES ($1, $2)
+ON CONFLICT (product_id) DO UPDATE SET units_sold = s.units_sold + EXCLUDED.units_sold`
+
+// AddSold raises a product's counter. It uses the caller's transaction, so the
+// sale and the counter are always saved together.
+func (Sales) AddSold(ctx context.Context, tx pgx.Tx, productID, units int64) error {
+	if _, err := tx.Exec(ctx, addSoldSQL, productID, units); err != nil {
+		return fmt.Errorf("add to sales: %w", err)
+	}
+	return nil
 }
 
 // BestSellers fills the "best_sellers" block. This module only knows product
