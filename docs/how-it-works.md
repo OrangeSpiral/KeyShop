@@ -1,7 +1,8 @@
 # How the store works
 
 What happens between ticking a filter and seeing the products, as the code was on 2026-12-19
-(day 2). The example used all the way through: you are on `/store` and tick **Xbox**.
+(day 3). The example used in the first part: you are on `/store` and tick **Xbox**.
+After that come [search](#how-search-works) and [the product page](#how-the-product-page-works).
 
 ## The short version
 
@@ -140,6 +141,66 @@ asks for each one separately as you scroll near it. The API looks up the title a
 a gradient with the title on it. The colour is calculated from the title, so a game looks the
 same on every platform. The browser may keep a cover for a day, so it isn't fetched every time.
 
+## How search works
+
+Example: you type `eldn ring`, with a letter missing.
+
+### Finding the products
+
+[search.go](../backend/internal/catalog/search.go), `searchSQL`
+
+Postgres cuts every word into groups of three letters, called **trigrams**. "elden" has `eld`,
+`lde`, `den` and a few for the start and end of the word. "eldn" shares some of those, and "ring"
+shares all of its own. So the two texts still look alike, even though they aren't equal.
+
+1. Both texts are first simplified by `search_text`
+   ([the migration](../backend/migrations/000004_search.up.sql)): lower case, no accents, no
+   apostrophes. That is how `POKEMON` finds "Pokémon".
+2. `q.text <% p.search_title` keeps titles where some part looks enough like your text: a score of
+   at least 0.6 out of 1. Nonsense stays below that, so it finds nothing.
+3. Nicknames come from their own table, `product_aliases`. "gta 5" and "Grand Theft Auto V" share
+   almost no letters, so no comparison of letters could ever find it.
+4. The order is: titles that **start with** your text, then the best matching part, then the best
+   matching whole title. The last one puts "Elden Ring" above "Elden Ring: Shadow of the Erdtree".
+
+The result is only a list of product IDs, best first.
+
+### The results page
+
+`/search?q=witcher` is the store page with a search applied. `ListHandler` runs the search first
+and puts the IDs in the `Filter`, as one more condition next to platform and region:
+
+```sql
+($7::bigint[] IS NULL OR p.id = ANY($7))
+```
+
+That one line is why filters, counts, prices and pages all work on search results. The sort "Best
+match" puts the products in the order of that list.
+
+### The suggestions
+
+[SearchBar.tsx](../frontend/src/features/search/SearchBar.tsx)
+
+While you type, the bar waits until you stop for 200 ms and then asks
+`/api/search/suggest?q=eldn+ring`. The API runs the same search, but returns one row per game and at
+most 6. The row opens the Global version, or the cheapest if there is none.
+
+## How the product page works
+
+[ProductPage.tsx](../frontend/src/features/product/ProductPage.tsx) and
+[product.go](../backend/internal/catalog/product.go)
+
+The address `/products/elden-ring-steam-global` ends in the product's **slug**, its readable unique
+name. The page asks for `/api/products/elden-ring-steam-global`, and `Get` runs three queries:
+
+| Query | Gives |
+|---|---|
+| `productSQL` | The product itself, or nothing: then the API answers `404` and the page says "Product not found" |
+| `offersSQL` | Its active offers with their sellers, cheapest first |
+| `versionsSQL` | Products with the same title on other platforms and in other regions |
+
+There is no "Add to cart" or stock yet. Those come with the keys table on day 5.
+
 ## Questions worth being able to answer
 
 **Why does Steam still say 124 when only Xbox is ticked?**
@@ -153,6 +214,16 @@ Inside one group it means "or", and between groups it means "and": (Xbox or Stea
 **What if I tick boxes quickly and an old answer arrives late?**
 It can't replace the new one. Each answer is stored under its own query string, and the page
 only shows the one that matches the current URL. The old request is also cancelled.
+
+**What if a slow answer for "eld" arrives after the one for "elden"?**
+The same thing protects the suggestions: each answer is stored under its own text.
+
+**Why is `search_title` a generated column?**
+Postgres fills it in from the title by itself, so the two can never be out of step.
+
+**What can't search find?**
+Long searches with extra words, such as "hades steam key". Less than 60% of that looks like
+"Hades". Searching for the title and ticking a platform works.
 
 **Why does the sorting end with `id`?**
 Many products share a date or a price. Without a final tie-breaker, Postgres may order them
@@ -179,11 +250,18 @@ awake before asking for products, and shows grey boxes and a banner meanwhile
 4. Change the URL by hand to `/store?platform=sega`. The page ignores it and shows everything.
 5. Now open `/api/products?platform=sega`. The API answers with an error instead.
 
+For search: type a game with a typo and watch the `suggest?q=…` requests. There is one per pause,
+not one per letter.
+
 ## Where the tests are
 
 | Test file | What it proves |
 |---|---|
 | [catalog_test.go](../backend/internal/catalog/catalog_test.go) | Filters, counts, sorting and pages, against a real Postgres |
+| [search_test.go (catalog)](../backend/internal/catalog/search_test.go) | Order, nicknames, search with filters, one suggestion per game |
+| [search_test.go (seed)](../backend/cmd/seed/search_test.go) | The example searches in PLAN.md (S1, S2, S5), on the real demo catalog |
+| [product_test.go](../backend/internal/catalog/product_test.go) | The product page's data, and the 404 |
 | [cover_test.go](../backend/internal/catalog/cover_test.go) | Covers are valid, and the same for every version of a game |
 | [storeQuery.test.ts](../frontend/src/features/catalog/storeQuery.test.ts) | Reading and building the URL, including bad values |
+| [moveSelection.test.ts](../frontend/src/features/search/moveSelection.test.ts) | The arrow keys in the suggestions |
 | [pageNumbers.test.ts](../frontend/src/features/catalog/pageNumbers.test.ts) | Which page numbers are shown |
