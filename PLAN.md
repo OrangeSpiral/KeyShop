@@ -1,6 +1,6 @@
 # Eneba Intern Assignment: Stack, Scope and Architecture Plan
 
-Status: decisions agreed 2026-12-17 (see §11). Days 1 to 4 built 2026-12-19.
+Status: decisions agreed 2026-12-17 (see §11). Days 1 to 5 built 2026-12-19.
 
 ---
 
@@ -48,14 +48,14 @@ So the plan picks **three features to go deep on** and keeps the rest solid but 
 ┌──────────────────────────── Go API (modular monolith) ────────────────────────────┐
 │  http layer (net/http): routing, auth middleware, JSON errors, request IDs          │
 │                                                                                     │
-│  catalog (+ search)     homepage           auth           checkout        orders    │
-│     │                   aggregator ──┐       │                │              │      │
-│     │                      │         │       │         PaymentProvider       │      │
-│     │               ┌──────┼──────┐  │       │       (Fake; Stripe = stretch)│      │
-│     │             banner bestsell deals      │                │              │      │
-│     │              svc    svc     svc        │                │              │      │
-└─────┼───────────────┼──────┼───────┼─────────┼────────────────┼──────────────┼──────┘
-      ▼               ▼      ▼       ▼         ▼                ▼              ▼
+│  catalog (+ search)     homepage           auth           checkout (+ orders)       │
+│     │                   aggregator ──┐       │                │                     │
+│     │                      │         │       │         PaymentProvider              │
+│     │               ┌──────┼──────┐  │       │       (Fake; Stripe = stretch)       │
+│     │             banner bestsell deals      │                │                     │
+│     │              svc    svc     svc        │                │                     │
+└─────┼───────────────┼──────┼───────┼─────────┼────────────────┼─────────────────────┘
+      ▼               ▼      ▼       ▼         ▼                ▼
    catalog schema   marketing  analytics  promo     identity        commerce schema
    (products,       schema     schema     schema    schema          (orders, keys,
     offers, sellers) (banners) (sales     (deals)   (users,          payments)
@@ -292,9 +292,11 @@ catalog.offers     id, product_id, seller_id, price_cents, currency, is_active
 catalog.product_aliases  product_id, alias
 
 commerce.keys      id, offer_id, code_encrypted, status (available|reserved|sold), reserved_until, order_item_id
-commerce.orders    id, user_id, status (pending|paid|failed|expired), total_cents, reserved_until, created_at
-commerce.order_items  order_id, offer_id, product_title_snapshot, unit_price_cents, qty
-commerce.payments  id, order_id, provider (fake|stripe), external_ref, status (pending|succeeded|declined)
+commerce.orders    id, user_id, status (pending|paid|failed|expired), total_cents, currency, reserved_until, created_at
+commerce.order_items  id, order_id, offer_id, product_id, title, platform, region, unit_price_cents, quantity
+                   (copied when ordering, so later changes in the catalog don't change the order)
+commerce.payments  id, order_id, provider (fake), status (pending|succeeded|declined)
+                   (Stripe would add its own reference)
 
 identity.users     id, email (unique, citext), password_hash, created_at
 identity.sessions  token_hash, user_id, expires_at
@@ -310,6 +312,8 @@ Eneba. Several sellers sell it through **offers**, and each offer has a pool of 
 
 **Seed data**: a Go seed command generates about 300 products × 2–6 offers each, ~25 sellers,
 fake keys, banners and deals. It always includes the fixed titles used in criterion S1.
+Seeding again also deletes all keys and orders, because the offers they point to are replaced.
+Accounts stay.
 
 ---
 
@@ -327,14 +331,19 @@ GET  /api/products?q=&platform=&region=&type=&genre=&price_min=&price_max=&sort=
      Anything invalid → 400
 GET  /api/products/{slug}              → product + offers (sorted by price, seller info)
                                          + the same title on other platforms and regions
-GET  /api/offers?ids=…                 → current price/stock for cart items (cart page refresh)
+                                         Each offer has its stock: how many keys can be bought now
+GET  /api/offers?ids=1,2               → { items } current product, seller, price and stock for the cart page.
+                                         An offer that isn't sold any more is left out
 GET  /api/search/suggest?q=            → { items } (same product shape as the store)
 GET  /api/covers/{slug}.svg            placeholder cover art
 POST /api/auth/register | /api/auth/login | /api/auth/logout ;  GET /api/auth/me
-POST /api/checkout   { items: [{offerId, qty}] }   → { paymentId, redirectUrl } | 409 { invalid items }
-GET  /api/payments/{paymentId}          → amount + status, for the simulated payment page
-POST /api/payments/fake/{paymentId}/confirm   { outcome: "success" | "decline" }
+POST /api/checkout   { items: [{offerId, qty}] }   → { paymentId, redirectUrl }
+                     | 409 { error, items: [{offerId, reason, available}] }
+                     At most 20 offers, and 10 keys of each
+GET  /api/payments/{paymentId}          → amount, status and deadline, for the simulated payment page
+POST /api/payments/fake/{paymentId}/confirm   { outcome: "success" | "decline" }   → the order | 409 expired
 GET  /api/orders ; GET /api/orders/{id} (keys included when paid)
+     Checkout, payments and orders need a session. Someone else's payment or order is a 404
 ```
 
 Errors use a consistent `{ error: { code, message } }` format. Request IDs are logged.
@@ -352,10 +361,10 @@ frontend/src/
     catalog/      StorePage, FiltersSidebar (URL-synced), SortSelect, Pagination
     search/       SearchBar (autocomplete, keyboard nav); /search is the StorePage with a q
     product/      ProductPage, OffersTable
-    cart/         CartDrawer, cartStore (localStorage)
-    checkout/     CheckoutPage, SimulatedPaymentPage, PaymentResultPage
+    cart/         CartPage, AddToCartButton, cartStore (localStorage)
+    checkout/     CheckoutPage, PaymentPage (simulated)
     auth/         LoginPage, RegisterPage, ProtectedRoute, useAuth
-    orders/       OrdersPage, OrderDetailPage (key reveal/copy)
+    orders/       OrdersPage, OrderPage (also the result of a payment; key reveal/copy)
   api/            typed fetch client (retry/backoff + wake-up state)
 ```
 
@@ -373,7 +382,7 @@ is a demo and not affiliated with Eneba. It's responsive, with the header search
 /backend
   cmd/api            main.go
   cmd/seed           seed data generator
-  internal/{catalog,homepage,auth,checkout,payment,orders,platform/http,platform/db}
+  internal/{catalog,homepage,marketing,promo,analytics,auth,checkout,health,platform/…}
   migrations/        SQL migrations (one schema per module)
   scripts/migrate.ps1  runs golang-migrate with the URL from .env
 /README.md           setup, architecture, scope justification, AI usage notes, cold-start note
@@ -467,3 +476,7 @@ background jobs.
 | 2026-12-19 | New dependency `golang.org/x/crypto`, for Argon2id password hashing: Go's standard library doesn't have it |
 | 2026-12-19 | An offer's price is always the real price. A deal only adds the discount and end date, and the crossed-out old price is calculated from them |
 | 2026-12-19 | `/api/health` opens three database connections before it says `db: ok`, because the first homepage after a sleep could miss a block. The 300 ms block timeout stays |
+| 2026-12-19 | Checkout, payments and orders are one module, `checkout`: all three use the same tables |
+| 2026-12-19 | The cart is a page, `/cart`, not a drawer. The order page also shows the result of a payment |
+| 2026-12-19 | Key encryption (C11) is built on day 5 with the rest of key delivery, not on day 6 |
+| 2026-12-19 | Seeding again also deletes all keys and orders. Accounts stay |
