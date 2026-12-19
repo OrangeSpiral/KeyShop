@@ -20,7 +20,7 @@ type Config struct {
 // first, then in the parent (the repo root when running from backend/).
 func Load() (Config, error) {
 	for _, path := range []string{".env", "../.env"} {
-		found, err := loadDotEnv(path)
+		found, err := LoadDotEnv(path)
 		if err != nil {
 			return Config{}, err
 		}
@@ -46,10 +46,10 @@ func getenv(key, fallback string) string {
 	return fallback
 }
 
-// loadDotEnv sets KEY=VALUE pairs from the file as environment variables,
+// LoadDotEnv sets KEY=VALUE pairs from the file as environment variables,
 // skipping blank lines, # comments and keys that are already set.
 // It reports whether the file existed.
-func loadDotEnv(path string) (bool, error) {
+func LoadDotEnv(path string) (bool, error) {
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil

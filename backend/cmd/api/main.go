@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"marketplace/internal/catalog"
 	"marketplace/internal/health"
 	"marketplace/internal/platform/config"
 	"marketplace/internal/platform/db"
@@ -52,6 +53,7 @@ func run() error {
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/health", health.Handler(pool, 2*time.Second))
+	mux.Handle("GET /api/products", catalog.ListHandler(pool))
 	mux.HandleFunc("/api/", httpx.NotFound)
 
 	srv := &http.Server{

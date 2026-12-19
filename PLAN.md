@@ -1,6 +1,6 @@
 # Eneba Intern Assignment: Stack, Scope and Architecture Plan
 
-Status: decisions agreed 2026-12-17 (see §11). No code written yet.
+Status: decisions agreed 2026-12-17 (see §11). Day 1 built 2026-12-19.
 
 ---
 
@@ -269,7 +269,8 @@ cut line in §9. *Verified by*: **IT** = Go integration test against a real Post
 ```
 catalog.products   id, slug, title, search_title, description, platform (steam|xbox|psn|nintendo|ea|ubisoft…),
                    region (global|eu|na|…), type (game|dlc|gift_card|subscription), genres[], release_date,
-                   cover_url (placeholder SVG endpoint), min_price_cents (denormalized), offers_count
+                   cover_url (placeholder SVG endpoint)
+                   (lowest price and offer count are calculated from offers, not stored)
 catalog.sellers    id, name, rating, sales_count, joined_at
 catalog.offers     id, product_id, seller_id, price_cents, currency, is_active
 catalog.product_aliases  product_id, alias
@@ -430,3 +431,5 @@ background jobs.
 | 2026-12-18 | `/api/health` is always `200` with a `db` field; the frontend waits for `db: ok` |
 | 2026-12-18 | Local development uses a native PostgreSQL 19 install |
 | 2026-12-19 | The chat log is a folder, `docs/chat-log/`, with one generated file per session, not a single `docs/chat-log.md` |
+| 2026-12-19 | Lowest price and offer count are calculated from the offers, not stored on the product (about 1,200 offers, so it is fast and can't go stale) |
+| 2026-12-19 | The seed clears and refills the catalog. On any database that isn't local it first asks for the database name to be typed |

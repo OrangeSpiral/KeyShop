@@ -19,9 +19,9 @@ func TestLoadDotEnv(t *testing.T) {
 		os.Unsetenv(k)  // ...then makes the key truly unset
 	}
 
-	found, err := loadDotEnv(path)
+	found, err := LoadDotEnv(path)
 	if err != nil || !found {
-		t.Fatalf("loadDotEnv() = %v, %v; want true, nil", found, err)
+		t.Fatalf("LoadDotEnv() = %v, %v; want true, nil", found, err)
 	}
 
 	tests := []struct{ key, want string }{
@@ -38,16 +38,16 @@ func TestLoadDotEnv(t *testing.T) {
 }
 
 func TestLoadDotEnvMissingFile(t *testing.T) {
-	found, err := loadDotEnv(filepath.Join(t.TempDir(), "nope.env"))
+	found, err := LoadDotEnv(filepath.Join(t.TempDir(), "nope.env"))
 	if found || err != nil {
-		t.Fatalf("loadDotEnv(missing) = %v, %v; want false, nil", found, err)
+		t.Fatalf("LoadDotEnv(missing) = %v, %v; want false, nil", found, err)
 	}
 }
 
 func TestLoadDotEnvBadLine(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".env")
 	os.WriteFile(path, []byte("NOT_A_PAIR\n"), 0o600)
-	if _, err := loadDotEnv(path); err == nil {
+	if _, err := LoadDotEnv(path); err == nil {
 		t.Fatal("want an error for a line without '='")
 	}
 }
