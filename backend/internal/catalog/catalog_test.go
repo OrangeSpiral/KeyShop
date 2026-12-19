@@ -19,7 +19,7 @@ import (
 // Lowest active prices: witcher-steam 7.50, witcher-xbox 10.00, elden-steam 30.00,
 // elden-psn 30.00, dlc-steam 5.00, card-psn 20.00. Nobody sells not-for-sale.
 const fixtureSQL = `
-TRUNCATE catalog.offers, catalog.products, catalog.sellers;
+TRUNCATE catalog.product_aliases, catalog.offers, catalog.products, catalog.sellers;
 INSERT INTO catalog.sellers (id, name, rating, sales_count, joined_at) VALUES
 	(1, 'A', 4.5, 10, now()), (2, 'B', 4.0, 20, now()), (3, 'C', 3.9, 30, now());
 INSERT INTO catalog.products (id, slug, title, platform, region, type, genres, release_date, cover_url) VALUES
@@ -199,7 +199,7 @@ func TestListHandlerBadInputIs400(t *testing.T) {
 
 func TestListHandlerEmptyCatalog(t *testing.T) {
 	tx := testdb.Begin(t)
-	if _, err := tx.Exec(context.Background(), `TRUNCATE catalog.offers, catalog.products, catalog.sellers`); err != nil {
+	if _, err := tx.Exec(context.Background(), `TRUNCATE catalog.product_aliases, catalog.offers, catalog.products, catalog.sellers`); err != nil {
 		t.Fatal(err)
 	}
 	rec, _ := get(t, tx, "")

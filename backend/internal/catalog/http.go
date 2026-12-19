@@ -1,12 +1,15 @@
 package catalog
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"marketplace/internal/platform/httpx"
 )
@@ -16,12 +19,13 @@ var (
 	platforms = []string{"steam", "xbox", "psn", "nintendo", "ea", "ubisoft"}
 	regions   = []string{"global", "eu", "na", "latam"}
 	types     = []string{"game", "dlc", "gift_card", "subscription"}
-	sorts     = []string{SortNewest, SortPriceAsc, SortPriceDesc}
+	sorts     = []string{SortRelevance, SortNewest, SortPriceAsc, SortPriceDesc}
 )
 
 const (
 	maxPage  = 10_000
 	maxEuros = 999_999
+	maxQuery = 100 // characters in a search
 )
 
 type listResponse struct {
@@ -41,6 +45,11 @@ type facets struct {
 // store's filters need. The parameters are in PLAN.md §6.
 func ListHandler(db DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		text, err := parseSearchText(r.URL.Query())
+		if err != nil {
+			httpx.WriteError(w, http.StatusBadRequest, "invalid_parameter", err.Error())
+			return
+		}
 		f, sort, page, err := parseListQuery(r.URL.Query())
 		if err != nil {
 			httpx.WriteError(w, http.StatusBadRequest, "invalid_parameter", err.Error())
@@ -48,6 +57,12 @@ func ListHandler(db DB) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
+		if text != "" {
+			if f.IDs, err = Search(ctx, db, text); err != nil {
+				writeInternalError(w, r, err)
+				return
+			}
+		}
 		res := listResponse{PageSize: PageSize}
 		if res.Items, err = List(ctx, db, f, sort, page); err != nil {
 			writeInternalError(w, r, err)
@@ -73,7 +88,20 @@ func ListHandler(db DB) http.HandlerFunc {
 	}
 }
 
-// parseListQuery reads and checks the query string. Its errors are written for
+// parseSearchText reads and checks q. An empty or missing q means "no search".
+func parseSearchText(q url.Values) (string, error) {
+	text := strings.TrimSpace(q.Get("q"))
+	if utf8.RuneCountInString(text) > maxQuery {
+		return "", fmt.Errorf("q must be at most %d characters", maxQuery)
+	}
+	// Postgres can't store these, so it would answer with an error.
+	if !utf8.ValidString(text) || strings.Contains(text, "\x00") {
+		return "", errors.New("q is not valid text")
+	}
+	return text, nil
+}
+
+// parseListQuery reads and checks the filters, sort and page. Its errors are written for
 // the API's caller.
 func parseListQuery(q url.Values) (f Filter, sort string, page int, err error) {
 	// A missing parameter is a nil slice, which Filter reads as "don't filter".
@@ -101,6 +129,9 @@ func parseListQuery(q url.Values) (f Filter, sort string, page int, err error) {
 	}
 
 	sort = SortNewest
+	if strings.TrimSpace(q.Get("q")) != "" {
+		sort = SortRelevance
+	}
 	if q.Has("sort") {
 		sort = q.Get("sort")
 		if !slices.Contains(sorts, sort) {

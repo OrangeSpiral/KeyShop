@@ -37,6 +37,7 @@ type Product struct {
 // Values inside one field are alternatives (Steam or Xbox); different fields
 // must all match (Steam or Xbox, and Europe).
 type Filter struct {
+	IDs           []int64 // what Search found; empty but not nil means it found nothing
 	Platforms     []string
 	Regions       []string
 	Types         []string
@@ -47,6 +48,7 @@ type Filter struct {
 
 // Sort orders for List. Anything else sorts by newest.
 const (
+	SortRelevance = "relevance" // the order of Filter.IDs; without IDs it is the same as newest
 	SortNewest    = "newest"
 	SortPriceAsc  = "price_asc"
 	SortPriceDesc = "price_desc"
@@ -58,28 +60,34 @@ type FacetValue struct {
 	Count int    `json:"count"`
 }
 
-// filteredSQL is the shared start of the queries below: the products that match
-// a Filter, each with its lowest price. $1 to $6 are Filter.args.
+// productColumns are the columns of Product, in the order queryProducts reads
+// them. The query needs products as p, their active offers as o, and GROUP BY p.id.
 //
-// The JOIN leaves out products nobody is selling right now. Every offer is in
-// EUR (a CHECK in the table), so min(currency) is just "the currency".
+// Every offer is in EUR (a CHECK in the table), so min(currency) is just "the currency".
+const productColumns = `p.id, p.slug, p.title, p.platform, p.region, p.type, p.cover_url,
+	min(o.price_cents) AS price, min(o.currency) AS currency, count(*) AS offers`
+
+// filteredSQL is the shared start of the queries below: the products that match
+// a Filter, each with its lowest price. $1 to $7 are Filter.args.
+//
+// The JOIN leaves out products nobody is selling right now.
 const filteredSQL = `
 WITH filtered AS (
-	SELECT p.id, p.slug, p.title, p.platform, p.region, p.type, p.cover_url, p.release_date,
-	       min(o.price_cents) AS price, min(o.currency) AS currency, count(*) AS offers
+	SELECT ` + productColumns + `, p.release_date
 	FROM catalog.products p
 	JOIN catalog.offers o ON o.product_id = p.id AND o.is_active
 	WHERE ($1::text[] IS NULL OR p.platform = ANY($1))
 	  AND ($2::text[] IS NULL OR p.region = ANY($2))
 	  AND ($3::text[] IS NULL OR p.type = ANY($3))
 	  AND ($4::text[] IS NULL OR p.genres && $4) -- && means "have at least one in common"
+	  AND ($7::bigint[] IS NULL OR p.id = ANY($7))
 	GROUP BY p.id
 	HAVING ($5::bigint IS NULL OR min(o.price_cents) >= $5)
 	   AND ($6::bigint IS NULL OR min(o.price_cents) <= $6)
 )`
 
 func (f Filter) args() []any {
-	return []any{f.Platforms, f.Regions, f.Types, f.Genres, f.PriceMinCents, f.PriceMaxCents}
+	return []any{f.Platforms, f.Regions, f.Types, f.Genres, f.PriceMinCents, f.PriceMaxCents, f.IDs}
 }
 
 // A CASE that doesn't match is NULL for every row, so it doesn't affect the
@@ -88,14 +96,20 @@ func (f Filter) args() []any {
 const listSQL = filteredSQL + `
 SELECT id, slug, title, platform, region, type, cover_url, price, currency, offers
 FROM filtered
-ORDER BY CASE WHEN $7 = 'price_asc' THEN price END ASC,
-         CASE WHEN $7 = 'price_desc' THEN price END DESC,
+ORDER BY CASE WHEN $8 = 'relevance' THEN array_position($7, id) END ASC,
+         CASE WHEN $8 = 'price_asc' THEN price END ASC,
+         CASE WHEN $8 = 'price_desc' THEN price END DESC,
          release_date DESC NULLS LAST, id
-LIMIT $8 OFFSET $9`
+LIMIT $9 OFFSET $10`
 
 // List returns one page (starting at 1) of the products that match the filter.
 func List(ctx context.Context, db DB, f Filter, sort string, page int) ([]Product, error) {
-	rows, err := db.Query(ctx, listSQL, append(f.args(), sort, PageSize, (page-1)*PageSize)...)
+	return queryProducts(ctx, db, listSQL, append(f.args(), sort, PageSize, (page-1)*PageSize)...)
+}
+
+// queryProducts runs a query that returns productColumns.
+func queryProducts(ctx context.Context, db DB, sql string, args ...any) ([]Product, error) {
+	rows, err := db.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query products: %w", err)
 	}
