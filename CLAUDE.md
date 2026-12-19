@@ -41,6 +41,7 @@ Prerequisites: Go 1.27 (see `backend/go.mod`), Node 24+, PostgreSQL 19 installed
 github.com/golang-migrate/migrate/v4/cmd/migrate@latest`). No Docker, no Makefile.
 Copy `.env.example` to `.env` at the repo root. The user fills in the passwords: **never ask for
 them, print them or put them in a command line.** The API and `migrate.ps1` read `.env` themselves.
+`KEY_ENCRYPTION_KEY` (32 random bytes in base64) must be the same for the API and the seed, also on Render.
 
 PowerShell syntax, one command per line:
 
@@ -52,7 +53,8 @@ PowerShell syntax, one command per line:
 go run ./cmd/api             # API on :8080; GET /api/health
 go vet ./...
 go test ./...                # integration tests need TEST_DATABASE_URL; they skip without it
-go run ./cmd/seed            # clears and refills the catalog and homepage in DATABASE_URL
+go run ./cmd/seed            # clears and refills the catalog, homepage and keys in DATABASE_URL, and
+                             # deletes all orders (accounts stay)
 go run ./cmd/seed -prod      # same for PROD_DATABASE_URL (Neon): only when the user asks. It asks for the
                              # database name; the user types that answer, never Claude
 

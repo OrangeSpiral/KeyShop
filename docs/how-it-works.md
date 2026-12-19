@@ -1,9 +1,10 @@
 # How the store works
 
 What happens between ticking a filter and seeing the products, as the code was on 2026-12-19
-(day 4). The example used in the first part: you are on `/store` and tick **Xbox**.
+(day 5). The example used in the first part: you are on `/store` and tick **Xbox**.
 After that come [search](#how-search-works), [the product page](#how-the-product-page-works),
-[the homepage](#how-the-homepage-works) and [accounts](#how-accounts-work).
+[the homepage](#how-the-homepage-works), [accounts](#how-accounts-work) and
+[buying](#how-buying-works).
 
 ## The short version
 
@@ -224,7 +225,9 @@ name. The page asks for `/api/products/elden-ring-steam-global`, and `Get` runs 
 | `offersSQL` | Its active offers with their sellers, cheapest first |
 | `versionsSQL` | Products with the same title on other platforms and in other regions |
 
-There is no "Add to cart" or stock yet. Those come with the keys table on day 5.
+Each offer also has its **stock**: how many keys can be bought right now. The keys belong to the
+`checkout` module, so `ProductHandler` asks that module for the numbers. An offer without keys says
+"Sold out", and the "From" price is the cheapest offer that still has one.
 
 ## How the homepage works
 
@@ -308,6 +311,87 @@ different hashes.
 `next` as soon as there is a user. `nextPath` only accepts paths on our own site. Otherwise someone
 could share a link to our login page that leads to a fake site afterwards.
 
+## How buying works
+
+Example: you buy two Elden Ring keys.
+
+```
+ cart (browser) ──► POST /api/checkout ──► pay or decline ──► order page
+                    order: pending         order: paid        shows the keys
+                    keys:  reserved        keys:  sold
+                                           or, after a decline:
+                                           order: failed
+                                           keys:  available again
+```
+
+### The cart
+
+[cartStore.ts](../frontend/src/features/cart/cartStore.ts) and
+[CartPage.tsx](../frontend/src/features/cart/CartPage.tsx)
+
+The cart is a short list in the browser's `localStorage`: `[{ offerId: 3, quantity: 2 }]`. There are
+no prices or titles in it. The cart page asks `GET /api/offers?ids=3` for those, so it always shows
+the current price and stock. `cartLines` in [cart.ts](../frontend/src/features/cart/cart.ts) puts the
+two together and marks what can't be bought, such as "Only 1 left".
+
+### Placing the order
+
+[checkout.go](../backend/internal/checkout/checkout.go), `Checkout`
+
+The page sends offer IDs and quantities, never prices. In one database **transaction** (everything is
+saved, or nothing is) the API:
+
+1. creates the order, with the prices from the database
+2. copies each item's title and price into it, so a later price change doesn't change the order
+3. **reserves** the keys: they now belong to this order, for 15 minutes
+4. creates a payment
+
+If there are too few keys, the transaction is undone and the answer is `409` with the items it is about.
+
+The important part is step 3, `reserveSQL`. Two people can try to buy the last key at the same moment:
+
+```sql
+SELECT id FROM commerce.keys WHERE … LIMIT 2 FOR UPDATE SKIP LOCKED
+```
+
+`FOR UPDATE` locks the rows it finds until the transaction is done. `SKIP LOCKED` makes everyone else
+pass over locked rows instead of waiting for them. So a key can only go to one buyer, and the other one
+hears right away that it is sold out.
+
+### Paying
+
+[provider.go](../backend/internal/checkout/provider.go) and
+[fulfil.go](../backend/internal/checkout/fulfil.go)
+
+`FakeProvider` plays the payment company. Its "website" is our own page `/pay/…` with two buttons. They
+report the outcome, and `Fulfil` does the rest: the keys become sold and the order paid, or the keys
+become available again.
+
+A real payment company may report the same payment twice. That is why `Fulfil` starts like this:
+
+```sql
+UPDATE commerce.payments SET status = 'succeeded' WHERE id = 1 AND status = 'pending'
+```
+
+The second time the payment isn't pending any more, so no row changes and `Fulfil` only returns the
+order as it is. Something you can safely repeat like this is called **idempotent**.
+
+### When nobody pays
+
+Nothing runs in the background. A reserved key has a `reserved_until`, and every query that looks for
+free keys also takes the ones whose time is over (`keyIsFree`). So a forgotten order costs nothing, and
+the key goes to the next buyer. If the first buyer still tries to pay, `Fulfil` sees that it is too late:
+the order becomes `expired` and the answer is `409`.
+
+### The keys
+
+[cipher.go](../backend/internal/checkout/cipher.go) and
+[orders.go](../backend/internal/checkout/orders.go)
+
+Keys are stored encrypted (AES-GCM). The secret is in the environment variable `KEY_ENCRYPTION_KEY`, not
+in the database, so a stolen database doesn't give away any keys. Only `Order` decrypts them, and only
+for the buyer of a paid order. Someone else's order gives a `404`, the same as one that doesn't exist.
+
 ## Questions worth being able to answer
 
 **Why does Steam still say 124 when only Xbox is ticked?**
@@ -349,6 +433,29 @@ No, it is `HttpOnly`. So the page asks `GET /api/auth/me` who is signed in. A vi
 **What protects the account page?**
 The API, which checks the session on every request. `ProtectedRoute` only decides what to show:
 anyone can change the code that runs in their own browser.
+
+**What if someone changes the price in their browser?**
+Nothing happens. The API doesn't read prices from the request, it only uses its own.
+
+**Why 15 minutes?**
+Long enough to pay, and short enough that a forgotten order doesn't keep the last key from others.
+
+**Why are passwords hashed but keys encrypted?**
+A password only has to be compared, so it never needs to come back. A key has to be shown to its buyer,
+and you can't turn a hash back into the text.
+
+**What happens if `KEY_ENCRYPTION_KEY` is lost or changed?**
+The keys in the database can't be read any more. For the demo, seeding again makes new ones.
+
+**Can an order be paid but not counted in the best sellers?**
+No. The counter goes up in the same transaction as the payment, so both are saved or neither is.
+
+**Why does the store still show a price for a product that is sold out?**
+The store's "From" price comes from the catalog, which doesn't know the stock. The product page does. This
+is a known limit.
+
+**Why is the button on the checkout page disabled with its own flag?**
+A fast double click used to place two orders. The flag changes before the browser handles the second click.
 
 **Why does the sorting end with `id`?**
 Many products share a date or a price. Without a final tie-breaker, Postgres may order them
@@ -398,6 +505,9 @@ not one per letter.
 | [banners_test.go](../backend/internal/marketing/banners_test.go), [deals_test.go](../backend/internal/promo/deals_test.go), [sales_test.go](../backend/internal/analytics/sales_test.go) | What each block contains, such as no ended deals (H7) |
 | [ready_test.go](../backend/internal/platform/db/ready_test.go) | The health check opens enough connections, and replaces the ones that closed during a sleep |
 | [auth_test.go](../backend/internal/auth/auth_test.go) | Register, login, logout, expired sessions, bad input, and that nothing secret is stored as it is |
+| [checkout_test.go](../backend/internal/checkout/checkout_test.go) | Buying, criteria C1 to C11 and H8. Two of them use ten buyers at the same moment |
+| [offers_test.go](../backend/internal/catalog/offers_test.go) | Prices and stock for the cart page |
+| [cart.test.ts](../frontend/src/features/cart/cart.test.ts) | Reading a stored cart, including a broken one, and what each line says |
 | [storeQuery.test.ts](../frontend/src/features/catalog/storeQuery.test.ts) | Reading and building the URL, including bad values |
 | [moveSelection.test.ts](../frontend/src/features/search/moveSelection.test.ts) | The arrow keys in the suggestions |
 | [pageNumbers.test.ts](../frontend/src/features/catalog/pageNumbers.test.ts) | Which page numbers are shown |
