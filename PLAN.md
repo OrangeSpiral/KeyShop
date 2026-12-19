@@ -1,6 +1,6 @@
 # Eneba Intern Assignment: Stack, Scope and Architecture Plan
 
-Status: decisions agreed 2026-12-17 (see §11). Day 1 built 2026-12-19.
+Status: decisions agreed 2026-12-17 (see §11). Days 1 and 2 built 2026-12-19.
 
 ---
 
@@ -303,8 +303,12 @@ fake keys, banners and deals. It always includes the fixed titles used in criter
 GET  /api/health                        cheap liveness check, used for the wake-up banner
 GET  /api/homepage
 GET  /api/products?q=&platform=&region=&type=&genre=&price_min=&price_max=&sort=price_asc|price_desc|newest|popular&page=
-     → { items, total, facets: { platform: [{value,count}], region: [{value,count}] } }
+     → { items, total, pageSize, facets: { platform: [{value,count}], region: [{value,count}] }, genres: [..] }
+     platform, region, type and genre can repeat (platform=steam&platform=xbox). Prices are whole euros.
+     Each facet's counts ignore its own selection. sort=popular arrives on day 4, with the sales counter.
+     Anything invalid → 400
 GET  /api/products/{slug}              → product + offers (sorted by price, seller info)
+                                         + the same title on other platforms and regions
 GET  /api/offers?ids=…                 → current price/stock for cart items (cart page refresh)
 GET  /api/search/suggest?q=
 GET  /api/covers/{slug}.svg            placeholder cover art
@@ -367,9 +371,9 @@ is a demo and not affiliated with Eneba. It's responsive, with the header search
 | Day | Goal | Done when |
 |---|---|---|
 | 1 | Scaffold both apps, DB migrations, seed, `/api/health`; **deploy a skeleton end to end** (Vercel → Render → Neon) | The public URL shows products from the DB |
-| 2 | Catalog API + Store page: filters, platform/region facet counts, sort, pagination, URL sync | Filters combine and the URL can be shared |
-| 3 | Search (trigram + aliases + suggest) + header autocomplete; product page with offers | S1, S2, S5 pass |
-| 4 | Homepage aggregator + 3 blocks + frontend block registry; **auth** (register, login, logout, sessions, route guards) | H1–H6 pass; `/account` redirects signed-out users |
+| 2 | Catalog API + Store page: filters, platform/region facet counts, sort (newest, price), pagination, URL sync, cover placeholders | Filters combine and the URL can be shared |
+| 3 | Search (trigram + aliases + suggest) + header autocomplete; product page with offers and links to the game's other platforms and regions | S1, S2, S5 pass |
+| 4 | Homepage aggregator + 3 blocks + frontend block registry; "popular" sort; **auth** (register, login, logout, sessions, route guards) | H1–H6 pass; `/account` redirects signed-out users |
 | 5 | Cart (localStorage), checkout, key reservation with lazy expiry, simulated payment, order history | C1–C10 pass |
 | 6 | Eneba styling pass, responsive, loading/empty/error states, wake-up banner; remaining criteria | Side-by-side with eneba.com looks close; W1–W2 pass |
 | 7 | README (architecture diagram, scope justification, trade-offs, cold-start note), export chat logs, buffer | All three deliverables ready |
@@ -433,3 +437,7 @@ background jobs.
 | 2026-12-19 | The chat log is a folder, `docs/chat-log/`, with one generated file per session, not a single `docs/chat-log.md` |
 | 2026-12-19 | Lowest price and offer count are calculated from the offers, not stored on the product (about 1,200 offers, so it is fast and can't go stale) |
 | 2026-12-19 | The seed clears and refills the catalog. On any database that isn't local it first asks for the database name to be typed |
+| 2026-12-19 | The store shows one card per listing (platform + region), as eneba.com does, not one card per game |
+| 2026-12-19 | The product page links to the same title on other platforms and regions (day 3) |
+| 2026-12-19 | The "popular" sort moves to day 4, when the sales counter it needs exists. Until then the default is "newest" |
+| 2026-12-19 | `GET /api/products` also returns the list of genres (no counts), so the frontend doesn't hardcode them |
