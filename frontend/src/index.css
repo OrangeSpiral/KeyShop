@@ -10,3 +10,8 @@
     min-height: 100vh;
   }
 }
+
+/* For a row you can swipe sideways, where a scrollbar would be in the way. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+}

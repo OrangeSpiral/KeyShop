@@ -1,4 +1,5 @@
 import type { Platform, ProductType, Region } from '../api/products'
+import type { IconName } from './Icon'
 
 // What the API's codes are called on screen. The order here is also the order
 // of the filter options.
@@ -9,6 +10,16 @@ export const platformNames: Record<Platform, string> = {
   nintendo: 'Nintendo',
   ea: 'EA App',
   ubisoft: 'Ubisoft',
+}
+
+// A screen for computer games and a controller for consoles, not the companies' logos.
+export const platformIcons: Record<Platform, IconName> = {
+  steam: 'monitor',
+  xbox: 'gamepad',
+  psn: 'gamepad',
+  nintendo: 'gamepad',
+  ea: 'monitor',
+  ubisoft: 'monitor',
 }
 
 export const regionNames: Record<Region, string> = {

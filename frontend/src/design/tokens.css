@@ -10,6 +10,10 @@
 
   --text-heading: 1.875rem; /* 30px section titles, weight 700 */
   --text-heading--line-height: 1.25;
+  --text-section: 1.125rem; /* 18px titles inside a page, weight 800 */
+  --text-section--line-height: 1.25;
+  --text-search: 1.1875rem; /* 19px search bar, weight 800 */
+  --text-search--line-height: 1.25;
   --text-price: 1.375rem; /* 22px prices, weight 800 */
   --text-price--line-height: 1;
   --text-button: 0.9375rem; /* 15px buttons, weight 800 */
@@ -22,6 +26,7 @@
   --color-surface: #1f0a4d; /* product cards, panels */
   --color-surface-raised: #351183; /* hover, dropdowns */
   --color-panel: #5825cc; /* filter sidebar */
+  --color-row: rgb(0 0 0 / 0.3); /* list rows on the page, e.g. offers */
   --color-field: rgb(0 0 0 / 0.2); /* text boxes on a panel */
   --color-strip: rgb(0 0 0 / 0.7); /* platform name over a cover */
   --color-violet: #7a4edf; /* image placeholders, accents */
@@ -34,6 +39,7 @@
   --color-fg-soft: #dcd8e6; /* nav links */
   --color-fg-muted: #b3aac9; /* secondary text */
   --color-fg-subtle: #9385b2;
+  --color-fg-placeholder: #b597f0; /* search bar, on the page's purple */
 
   /* Actions and status */
   --color-cta: #fad318; /* primary button: yellow with black text */
@@ -46,16 +52,20 @@
 
   /* Shape and layout: Eneba is almost entirely square-cornered. */
   --radius-badge: 2px;
+  --grid-template-columns-product: minmax(0, 1fr) var(--spacing-buybox); /* product page */
   --container-page: 1240px; /* max content width */
   --spacing-gutter: 20px; /* page side padding and card grid gap */
-  --spacing-header: 55px; /* search bar height */
+  --spacing-header: 97px; /* logo and search bar */
+  --spacing-search: 55px; /* search bar height */
+  --spacing-buybox: 350px; /* price panel on the product page */
+  --container-searchbar: 550px; /* search bar width */
   --spacing-button: 35px; /* button height */
   --spacing-button-x: 10px; /* button side padding */
   --spacing-control: 40px; /* text box height */
   --spacing-sidebar: 220px; /* filter sidebar width */
   --spacing-nav: 50px; /* category bar height */
 
-  --text-logo: 1.5rem;
+  --text-logo: 2rem;
   --text-logo--line-height: 1;
   --text-small: 0.875rem; /* 14px footer, fine print */
   --text-small--line-height: 1.4;

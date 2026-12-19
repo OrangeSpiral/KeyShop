@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { fetchSuggestions } from '../../api/products'
 import { formatPrice } from '../../design/formatPrice'
+import { Icon } from '../../design/Icon'
 import { platformNames, regionColors, regionNames } from '../../design/labels'
 import { MAX_SEARCH_LENGTH } from '../catalog/storeQuery'
 import { moveSelection } from './moveSelection'
@@ -64,27 +65,31 @@ export function SearchBar({ initialText, serverUp }: { initialText: string; serv
 
   return (
     <form role="search" onSubmit={handleSubmit} onBlur={close} className="relative">
-      <input
-        type="text"
-        role="combobox"
-        aria-label="Search products"
-        aria-autocomplete="list"
-        aria-controls="search-suggestions"
-        aria-expanded={suggestions.length > 0}
-        aria-activedescendant={selectedProduct && `suggestion-${selectedProduct.slug}`}
-        autoComplete="off"
-        enterKeyHint="search"
-        maxLength={MAX_SEARCH_LENGTH}
-        placeholder="Search for games, gift cards and more"
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value)
-          setOpen(true)
-          setSelected(undefined)
-        }}
-        onKeyDown={handleKeyDown}
-        className="h-control w-full bg-field px-4 font-semibold placeholder:text-fg-muted"
-      />
+      {/* A <label>, so a click on the icon puts the cursor in the box. */}
+      <label className="flex items-center gap-3 border border-fg px-4 focus-within:border-cta">
+        <Icon name="search" className="size-7" />
+        <input
+          type="text"
+          role="combobox"
+          aria-label="Search products"
+          aria-autocomplete="list"
+          aria-controls="search-suggestions"
+          aria-expanded={suggestions.length > 0}
+          aria-activedescendant={selectedProduct && `suggestion-${selectedProduct.slug}`}
+          autoComplete="off"
+          enterKeyHint="search"
+          maxLength={MAX_SEARCH_LENGTH}
+          placeholder="Search for games, gift cards and more"
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value)
+            setOpen(true)
+            setSelected(undefined)
+          }}
+          onKeyDown={handleKeyDown}
+          className="h-search w-full min-w-0 text-search font-extrabold text-ellipsis outline-none placeholder:text-fg-placeholder"
+        />
+      </label>
       <div
         id="search-suggestions"
         role="listbox"
