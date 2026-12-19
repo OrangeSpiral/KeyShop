@@ -30,6 +30,9 @@ func TestGenerate(t *testing.T) {
 		if slugs[p.slug] {
 			t.Errorf("slug %q is used twice", p.slug)
 		}
+		if p.description == "" {
+			t.Errorf("%s has no description", p.slug)
+		}
 		slugs[p.slug] = true
 	}
 
@@ -55,6 +58,19 @@ func TestGenerate(t *testing.T) {
 	} {
 		if !slugs[slug] {
 			t.Errorf("missing %s", slug)
+		}
+	}
+}
+
+// A misspelled title in texts.go would otherwise just be ignored.
+func TestAliasTitlesExist(t *testing.T) {
+	titles := map[string]bool{}
+	for _, g := range games {
+		titles[g.name] = true
+	}
+	for title := range aliases {
+		if !titles[title] {
+			t.Errorf("aliases has unknown title %q", title)
 		}
 	}
 }
@@ -109,15 +125,16 @@ func TestWrite(t *testing.T) {
 		}
 	}
 
-	var products, offers, sellers int
+	var products, offers, sellers, aliases int
 	err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM catalog.products),
-		(SELECT count(*) FROM catalog.offers), (SELECT count(*) FROM catalog.sellers)`).
-		Scan(&products, &offers, &sellers)
+		(SELECT count(*) FROM catalog.offers), (SELECT count(*) FROM catalog.sellers),
+		(SELECT count(*) FROM catalog.product_aliases)`).
+		Scan(&products, &offers, &sellers, &aliases)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if products != len(data.products) || offers != len(data.offers) || sellers != len(data.sellers) {
-		t.Errorf("got %d products, %d offers, %d sellers", products, offers, sellers)
+	if products != len(data.products) || offers != len(data.offers) || sellers != len(data.sellers) || aliases != len(data.aliases) {
+		t.Errorf("got %d products, %d offers, %d sellers, %d aliases", products, offers, sellers, aliases)
 	}
 
 	// Offers point at products by position, so check the IDs really line up.

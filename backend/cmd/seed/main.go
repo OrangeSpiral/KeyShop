@@ -91,7 +91,7 @@ func confirm(in io.Reader, out io.Writer, host, database string) bool {
 
 // write replaces everything in the catalog tables with the given data.
 func write(ctx context.Context, tx pgx.Tx, data catalogData) error {
-	_, err := tx.Exec(ctx, `TRUNCATE catalog.offers, catalog.products, catalog.sellers RESTART IDENTITY`)
+	_, err := tx.Exec(ctx, `TRUNCATE catalog.product_aliases, catalog.offers, catalog.products, catalog.sellers RESTART IDENTITY`)
 	if err != nil {
 		return fmt.Errorf("clear catalog: %w", err)
 	}
@@ -109,11 +109,11 @@ func write(ctx context.Context, tx pgx.Tx, data catalogData) error {
 	}
 
 	_, err = tx.CopyFrom(ctx, pgx.Identifier{"catalog", "products"},
-		[]string{"slug", "title", "platform", "region", "type", "genres", "release_date", "cover_url"},
+		[]string{"slug", "title", "platform", "region", "type", "genres", "release_date", "cover_url", "description"},
 		pgx.CopyFromSlice(len(data.products), func(i int) ([]any, error) {
 			p := data.products[i]
 			coverURL := "/api/covers/" + p.slug + ".svg" // the placeholder, see catalog.CoverHandler
-			return []any{p.slug, p.title, p.platform, p.region, p.kind, p.genres, p.released, coverURL}, nil
+			return []any{p.slug, p.title, p.platform, p.region, p.kind, p.genres, p.released, coverURL, p.description}, nil
 		}))
 	if err != nil {
 		return fmt.Errorf("copy products: %w", err)
@@ -127,6 +127,16 @@ func write(ctx context.Context, tx pgx.Tx, data catalogData) error {
 		}))
 	if err != nil {
 		return fmt.Errorf("copy offers: %w", err)
+	}
+
+	_, err = tx.CopyFrom(ctx, pgx.Identifier{"catalog", "product_aliases"},
+		[]string{"product_id", "alias"},
+		pgx.CopyFromSlice(len(data.aliases), func(i int) ([]any, error) {
+			a := data.aliases[i]
+			return []any{a.productID, a.alias}, nil
+		}))
+	if err != nil {
+		return fmt.Errorf("copy aliases: %w", err)
 	}
 	return nil
 }

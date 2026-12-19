@@ -12,6 +12,7 @@ type catalogData struct {
 	sellers  []seller
 	products []product
 	offers   []offer
+	aliases  []alias
 }
 
 type seller struct {
@@ -22,15 +23,20 @@ type seller struct {
 }
 
 type product struct {
-	slug, title, platform, region, kind string
-	genres                              []string
-	released                            *time.Time // nil for gift cards and subscriptions
-	basePriceCents                      int64      // offers are priced around this; not stored
+	slug, title, platform, region, kind, description string
+	genres                                           []string
+	released                                         *time.Time // nil for gift cards and subscriptions
+	basePriceCents                                   int64      // offers are priced around this; not stored
 }
 
 type offer struct {
 	productID, sellerID int64 // position in the products/sellers list + 1
 	priceCents          int64
+}
+
+type alias struct {
+	productID int64
+	alias     string
 }
 
 // Which regions a game is listed in, per platform.
@@ -61,6 +67,9 @@ func generate() catalogData {
 				sellerID:   int64(s + 1),
 				priceCents: p.basePriceCents * regionPricePct[p.region] / 100 * pct / 100,
 			})
+		}
+		for _, a := range aliases[p.title] { // every listing of the game gets its nicknames
+			data.aliases = append(data.aliases, alias{productID: int64(i + 1), alias: a})
 		}
 	}
 	return data
@@ -109,9 +118,9 @@ func makeProducts() []product {
 	for _, c := range giftCards {
 		for _, amount := range []int64{10, 20, 50} {
 			add(product{title: fmt.Sprintf("%s %d EUR", c.name, amount), platform: c.platform,
-				region: "eu", kind: "gift_card", basePriceCents: amount * 100})
+				region: "eu", kind: "gift_card", description: descriptions[c.name], basePriceCents: amount * 100})
 			add(product{title: fmt.Sprintf("%s %d USD", c.name, amount), platform: c.platform,
-				region: "na", kind: "gift_card", basePriceCents: amount * 90}) // 1 USD is roughly 0.90 EUR
+				region: "na", kind: "gift_card", description: descriptions[c.name], basePriceCents: amount * 90}) // 1 USD is roughly 0.90 EUR
 		}
 	}
 	for _, s := range subscriptions {
@@ -121,7 +130,7 @@ func makeProducts() []product {
 				unit = "Month"
 			}
 			add(product{title: fmt.Sprintf("%s %d %s", s.name, months, unit), platform: s.platform,
-				region: "global", kind: "subscription", basePriceCents: s.monthlyCents * months})
+				region: "global", kind: "subscription", description: descriptions[s.name], basePriceCents: s.monthlyCents * months})
 		}
 	}
 	return products
@@ -134,7 +143,7 @@ func (t title) product(kind, platform, region string) product {
 		panic(fmt.Sprintf("titles.go: bad date for %s: %v", t.name, err)) // a typo in our own list
 	}
 	return product{title: t.name, platform: platform, region: region, kind: kind,
-		genres: t.genres, released: &released, basePriceCents: t.priceCents}
+		description: descriptions[t.name], genres: t.genres, released: &released, basePriceCents: t.priceCents}
 }
 
 var (
