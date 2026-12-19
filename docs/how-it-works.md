@@ -46,7 +46,7 @@ The sidebar adds `xbox` to the list of chosen platforms and calls `onChange` wit
 `change` takes the current filters, applies your change, sets the page back to 1 (it's a
 different list now), and goes to the new URL. `toQueryString` in
 [storeQuery.ts](../frontend/src/features/catalog/storeQuery.ts) builds that URL and leaves out
-defaults, so you get `/store?platform=xbox` and not `/store?platform=xbox&sort=newest&page=1`.
+defaults, so you get `/store?platform=xbox` and not `/store?platform=xbox&sort=popular&page=1`.
 
 **3. The page reads the URL again.**
 [storeQuery.ts](../frontend/src/features/catalog/storeQuery.ts), `parseStoreQuery`
@@ -94,7 +94,7 @@ from euros to cents, because all prices are stored as whole cents.
 
 | Function | Question | Answer for Xbox |
 |---|---|---|
-| `List` | Which products go on this page? | the 24 newest |
+| `List` | Which products go on this page? | the 24 most popular |
 | `Count` | How many match in total? | 70, so 3 pages |
 | `PlatformFacet` | How many are there per platform? | Steam 124, Xbox 70, Nintendo 48, … |
 | `RegionFacet` | How many are there per region? | Global 36, North America 31, Europe 3 |
@@ -125,7 +125,7 @@ separately from the SQL, so nothing typed into a URL can ever run as SQL.
 `listSQL` then sorts the result and takes one page: `LIMIT 24 OFFSET 0`. Page 2 would be
 `OFFSET 24`, meaning "skip the first 24".
 
-For the sort "Most popular", the catalog doesn't know what sells: that is the `analytics` module's
+For the sort "Most popular", which is the default, the catalog doesn't know what sells: that is the `analytics` module's
 data. `ListHandler` asks that module for the product IDs, most sold first, and `listSQL` puts the
 products in the order of that list. "Best match" works the same way, with the list from the search.
 
@@ -143,9 +143,11 @@ to 3 pages.
 [cover.go](../backend/internal/catalog/cover.go)
 
 Each card has an image address like `/api/covers/ea-sports-fc-26-xbox-global.svg`. The browser
-asks for each one separately as you scroll near it. The API looks up the title and draws an SVG:
-a gradient with the title on it. The colour is calculated from the title, so a game looks the
-same on every platform. The browser may keep a cover for a day, so it isn't fetched every time.
+asks for each one separately as you scroll near it. The API looks up the title and draws an SVG: a
+simple picture, such as mountains or a planet, with the title over it. The pictures are in
+[cover_art.go](../backend/internal/catalog/cover_art.go). Which one it is, its colour and where
+everything stands come from a random number generator that **starts from the title**. The same start
+always gives the same numbers, so a game looks the same every time and on every platform. The browser may keep a cover for a day, so it isn't fetched every time.
 
 ## How search works
 
@@ -227,7 +229,9 @@ name. The page asks for `/api/products/elden-ring-steam-global`, and `Get` runs 
 
 Each offer also has its **stock**: how many keys can be bought right now. The keys belong to the
 `checkout` module, so `ProductHandler` asks that module for the numbers. An offer without keys says
-"Sold out", and the "From" price is the cheapest offer that still has one.
+"Sold out", and the price panel on the right
+([BuyBox.tsx](../frontend/src/features/product/BuyBox.tsx)) shows the cheapest offer that still has one.
+**Buy now** puts that offer in the cart and opens the cart.
 
 ## How the homepage works
 

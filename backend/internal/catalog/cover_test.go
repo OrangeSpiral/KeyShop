@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -29,9 +30,21 @@ func TestWrap(t *testing.T) {
 	}
 }
 
-// Reading the whole SVG as XML fails if a title wasn't escaped.
 func TestCoverSVGIsValidXML(t *testing.T) {
-	svg := coverSVG(`Cats & Dogs <script>"hi"</script>`)
+	checkXML(t, coverSVG(`Cats & Dogs <script>"hi"</script>`, "game"))
+	checkXML(t, coverSVG("", "gift_card"))
+}
+
+// A game only shows one of the drawings, so this checks all of them.
+func TestDrawingsAreValidXML(t *testing.T) {
+	for _, draw := range append(drawings, drawGiftCard) {
+		checkXML(t, "<svg>"+draw(rand.New(rand.NewPCG(1, 0)))+"</svg>")
+	}
+}
+
+// Reading the whole SVG as XML fails if a title wasn't escaped.
+func checkXML(t *testing.T, svg string) {
+	t.Helper()
 	decoder := xml.NewDecoder(strings.NewReader(svg))
 	for {
 		token, err := decoder.Token()
@@ -57,7 +70,7 @@ func TestCoverHandler(t *testing.T) {
 		wantType   string
 		wantBody   string
 	}{
-		{"/api/covers/witcher-steam.svg", 200, "image/svg+xml", ">Witcher</text>"},
+		{"/api/covers/witcher-steam.svg", 200, "image/svg+xml", ">WITCHER</text>"},
 		{"/api/covers/nope.svg", 404, "application/json; charset=utf-8", `"not_found"`},
 		{"/api/covers/witcher-steam.png", 404, "application/json; charset=utf-8", `"not_found"`},
 	}
