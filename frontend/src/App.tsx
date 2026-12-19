@@ -6,10 +6,16 @@ import {
   useLocation,
   useNavigationType,
   useSearchParams,
+  type Location,
 } from 'react-router'
 import { BRAND_NAME } from './app/brand'
 import { useServerStatus } from './app/useServerStatus'
 import { WakeUpBanner } from './app/WakeUpBanner'
+import { AccountPage } from './features/auth/AccountPage'
+import { AuthPage } from './features/auth/AuthPage'
+import { loginUrl } from './features/auth/nextPath'
+import { ProtectedRoute } from './features/auth/ProtectedRoute'
+import { useAuth } from './features/auth/useAuth'
 import { StorePage } from './features/catalog/StorePage'
 import { parseStoreQuery } from './features/catalog/storeQuery'
 import { HomePage } from './features/homepage/HomePage'
@@ -20,6 +26,8 @@ export default function App() {
   const { state, retry } = useServerStatus()
   const serverUp = state.kind === 'up'
   const searchText = parseStoreQuery(useSearchParams()[0]).q
+  const { user } = useAuth(serverUp)
+  const location = useLocation()
   useScrollToTop()
 
   return (
@@ -33,6 +41,13 @@ export default function App() {
             <span className="text-cta">.</span>
           </Link>
           <SearchBar key={searchText} initialText={searchText} serverUp={serverUp} />
+          {/* While we don't know yet if someone is signed in, the link is there but not visible. */}
+          <Link
+            to={user ? '/account' : loginLink(location)}
+            className={`font-semibold hover:text-cta ${user === undefined ? 'invisible' : ''}`}
+          >
+            {user ? 'Account' : 'Log in'}
+          </Link>
         </div>
       </header>
       <nav className="h-nav bg-nav px-gutter" aria-label="Categories">
@@ -49,6 +64,19 @@ export default function App() {
           <Route path="/store" element={<StorePage serverUp={serverUp} />} />
           <Route path="/search" element={<StorePage serverUp={serverUp} />} />
           <Route path="/products/:slug" element={<ProductPage serverUp={serverUp} />} />
+          <Route path="/login" element={<AuthPage key="login" mode="login" serverUp={serverUp} />} />
+          <Route
+            path="/register"
+            element={<AuthPage key="register" mode="register" serverUp={serverUp} />}
+          />
+          <Route
+            path="/account"
+            element={
+              <ProtectedRoute serverUp={serverUp}>
+                <AccountPage />
+              </ProtectedRoute>
+            }
+          />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
@@ -61,6 +89,13 @@ export default function App() {
       </footer>
     </div>
   )
+}
+
+// The header's "Log in" link comes back to the current page. On the login and
+// register pages it keeps the page they already remember.
+function loginLink(location: Location): string {
+  const isAuthPage = location.pathname === '/login' || location.pathname === '/register'
+  return isAuthPage ? `/login${location.search}` : loginUrl(location)
 }
 
 // A new page starts at the top. The browser only does this by itself for full
