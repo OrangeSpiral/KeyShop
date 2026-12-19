@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { fetchHomepage } from '../../api/homepage'
 import { yellowButton } from '../../design/buttons'
 import { ProductCardSkeleton } from '../../design/ProductCard'
@@ -30,6 +31,17 @@ export function HomePage({ serverUp }: { serverUp: boolean }) {
         {Array.from({ length: 8 }, (_, i) => (
           <ProductCardSkeleton key={i} />
         ))}
+      </div>
+    )
+  }
+  // Every block is switched off, or all of them failed.
+  if (data.length === 0) {
+    return (
+      <div className="bg-surface p-5">
+        <h1 className="font-semibold">There is nothing on the homepage right now.</h1>
+        <Link to="/store" className={`${yellowButton} mt-4`}>
+          Go to the store
+        </Link>
       </div>
     )
   }
