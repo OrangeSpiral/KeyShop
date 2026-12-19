@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import {
   Link,
+  Outlet,
   Route,
   Routes,
   useLocation,
@@ -16,9 +17,15 @@ import { AuthPage } from './features/auth/AuthPage'
 import { loginUrl } from './features/auth/nextPath'
 import { ProtectedRoute } from './features/auth/ProtectedRoute'
 import { useAuth } from './features/auth/useAuth'
+import { CartPage } from './features/cart/CartPage'
+import { useCart } from './features/cart/cartStore'
 import { StorePage } from './features/catalog/StorePage'
 import { parseStoreQuery } from './features/catalog/storeQuery'
+import { CheckoutPage } from './features/checkout/CheckoutPage'
+import { PaymentPage } from './features/checkout/PaymentPage'
 import { HomePage } from './features/homepage/HomePage'
+import { OrderPage } from './features/orders/OrderPage'
+import { OrdersPage } from './features/orders/OrdersPage'
 import { ProductPage } from './features/product/ProductPage'
 import { SearchBar } from './features/search/SearchBar'
 
@@ -35,12 +42,16 @@ export default function App() {
       <WakeUpBanner state={state} onRetry={retry} />
 
       <header className="px-gutter">
-        <div className="mx-auto flex h-header max-w-page items-center gap-gutter">
+        {/* On a phone, the search bar gets its own row below the links. */}
+        <div className="mx-auto flex min-h-header max-w-page flex-wrap items-center gap-x-gutter gap-y-2 py-2 sm:flex-nowrap sm:py-0">
           <Link to="/" className="text-logo font-extrabold tracking-tight">
             {BRAND_NAME}
             <span className="text-cta">.</span>
           </Link>
-          <SearchBar key={searchText} initialText={searchText} serverUp={serverUp} />
+          <div className="order-last w-full sm:order-none sm:w-auto sm:flex-1">
+            <SearchBar key={searchText} initialText={searchText} serverUp={serverUp} />
+          </div>
+          <CartLink />
           {/* While we don't know yet if someone is signed in, the link is there but not visible. */}
           <Link
             to={user ? '/account' : loginLink(location)}
@@ -69,14 +80,21 @@ export default function App() {
             path="/register"
             element={<AuthPage key="register" mode="register" serverUp={serverUp} />}
           />
+          <Route path="/cart" element={<CartPage serverUp={serverUp} />} />
+          {/* Only for signed-in users. <Outlet> is whichever page below matches. */}
           <Route
-            path="/account"
             element={
               <ProtectedRoute serverUp={serverUp}>
-                <AccountPage />
+                <Outlet />
               </ProtectedRoute>
             }
-          />
+          >
+            <Route path="/checkout" element={<CheckoutPage />} />
+            <Route path="/pay/:paymentId" element={<PaymentPage />} />
+            <Route path="/account" element={<AccountPage />} />
+            <Route path="/account/orders" element={<OrdersPage />} />
+            <Route path="/account/orders/:orderId" element={<OrderPage />} />
+          </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
@@ -88,6 +106,18 @@ export default function App() {
         </p>
       </footer>
     </div>
+  )
+}
+
+function CartLink() {
+  const count = useCart().reduce((sum, item) => sum + item.quantity, 0)
+  return (
+    <Link to="/cart" className="ml-auto flex items-center gap-2 font-semibold hover:text-cta sm:ml-0">
+      Cart
+      {count > 0 && (
+        <span className="rounded-badge bg-cta px-2 py-1 text-meta font-extrabold text-cta-fg">{count}</span>
+      )}
+    </Link>
   )
 }
 

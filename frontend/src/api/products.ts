@@ -22,6 +22,7 @@ export type Offer = {
   priceCents: number
   currency: string
   seller: { name: string; rating: number; salesCount: number }
+  stock: number // keys that can be bought now
 }
 
 // Everything the product page shows.

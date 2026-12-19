@@ -1,0 +1,61 @@
+import type { CartOffer } from '../../api/orders'
+
+export type CartItem = { offerId: number; quantity: number }
+
+// The same limits as the API (backend/internal/checkout/http.go).
+export const MAX_ITEMS = 20
+export const MAX_QUANTITY = 10
+
+// Reads the cart from the browser's storage. Anyone can change what is in there,
+// so everything that isn't a valid item is dropped.
+export function parseCart(text: string | null): CartItem[] {
+  let stored: unknown
+  try {
+    stored = JSON.parse(text ?? '[]')
+  } catch {
+    return []
+  }
+  if (!Array.isArray(stored)) return []
+  const items: CartItem[] = []
+  for (const value of stored) {
+    const isNew = isCartItem(value) && !items.some((item) => item.offerId === value.offerId)
+    if (isNew && items.length < MAX_ITEMS) items.push(value)
+  }
+  return items
+}
+
+function isCartItem(value: unknown): value is CartItem {
+  if (typeof value !== 'object' || value === null) return false
+  if (!('offerId' in value) || !('quantity' in value)) return false
+  const { offerId, quantity } = value
+  return (
+    Number.isSafeInteger(offerId) &&
+    typeof quantity === 'number' &&
+    Number.isInteger(quantity) &&
+    quantity >= 1 &&
+    quantity <= MAX_QUANTITY
+  )
+}
+
+// One line of the cart page. offer is missing if it isn't for sale any more.
+// problem says why this line can't be bought.
+export type CartLine = CartItem & { offer?: CartOffer; problem?: string }
+
+// Puts the cart next to what the API says about its offers now.
+export function cartLines(cart: CartItem[], offers: CartOffer[]): CartLine[] {
+  return cart.map((item) => {
+    const offer = offers.find((o) => o.id === item.offerId)
+    return { ...item, offer, problem: findProblem(item.quantity, offer) }
+  })
+}
+
+function findProblem(quantity: number, offer?: CartOffer): string | undefined {
+  if (!offer) return 'This is no longer for sale.'
+  if (offer.stock === 0) return 'Sold out.'
+  if (offer.stock < quantity) return `Only ${offer.stock} left.`
+  return undefined
+}
+
+export function totalCents(lines: CartLine[]): number {
+  return lines.reduce((sum, line) => sum + line.quantity * (line.offer?.priceCents ?? 0), 0)
+}

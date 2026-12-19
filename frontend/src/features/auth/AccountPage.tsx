@@ -1,22 +1,17 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router'
+import { useMutation } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { logout } from '../../api/auth'
-import { yellowButton } from '../../design/buttons'
+import { plainButton, yellowButton } from '../../design/buttons'
 import { formatDate } from '../../design/formatDate'
-import { meKey, useAuth } from './useAuth'
+import { useAuth } from './useAuth'
 
 // Only shown inside ProtectedRoute, so there is a user.
 export function AccountPage() {
   const { user } = useAuth(true)
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
   const signOut = useMutation({
     mutationFn: logout,
-    onSuccess: async () => {
-      // Leave first: without a user, this page would send them to the login page.
-      await navigate('/')
-      queryClient.setQueryData(meKey, null)
-    },
+    // A full page load, so nothing of this user stays in the browser's memory.
+    onSuccess: () => window.location.assign('/'),
   })
   if (!user) return null
 
@@ -29,14 +24,19 @@ export function AccountPage() {
         <dt className="mt-2 text-small text-fg-muted">Member since</dt>
         <dd className="font-semibold">{formatDate(user.createdAt)}</dd>
       </dl>
-      <button
-        type="button"
-        onClick={() => signOut.mutate()}
-        disabled={signOut.isPending}
-        className={`${yellowButton} mt-6 disabled:opacity-50`}
-      >
-        Log out
-      </button>
+      <div className="mt-6 flex gap-3">
+        <Link to="/account/orders" className={yellowButton}>
+          Your orders
+        </Link>
+        <button
+          type="button"
+          onClick={() => signOut.mutate()}
+          disabled={signOut.isPending}
+          className={`${plainButton} disabled:opacity-50`}
+        >
+          Log out
+        </button>
+      </div>
       {signOut.isError && (
         <p role="alert" className="mt-4 font-semibold text-region-other">
           {signOut.error.message}

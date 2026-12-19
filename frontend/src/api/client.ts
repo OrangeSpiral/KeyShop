@@ -8,6 +8,12 @@ export class ApiError extends Error {
   }
 }
 
+export const isNotFound = (error: Error | null) => error instanceof ApiError && error.status === 404
+
+// For useQuery's "retry": up to 3 times, but asking again won't make something exist.
+export const retryUnlessNotFound = (failures: number, error: Error) =>
+  !isNotFound(error) && failures < 3
+
 // getJSON fetches an API path and returns its JSON, or throws if the request failed.
 export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(path, { signal })

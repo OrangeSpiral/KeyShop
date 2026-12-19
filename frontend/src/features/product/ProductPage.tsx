@@ -1,15 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-import { ApiError } from '../../api/client'
+import { isNotFound, retryUnlessNotFound } from '../../api/client'
 import { fetchProduct, type Product, type ProductDetails } from '../../api/products'
 import { yellowButton } from '../../design/buttons'
 import { formatDate } from '../../design/formatDate'
 import { formatPrice } from '../../design/formatPrice'
 import { genreLabel, platformNames, regionColors, regionNames, typeNames } from '../../design/labels'
+import { AddToCartButton } from '../cart/AddToCartButton'
 import { OffersTable } from './OffersTable'
-
-const isNotFound = (error: Error | null) => error instanceof ApiError && error.status === 404
 
 export function ProductPage({ serverUp }: { serverUp: boolean }) {
   const { slug = '' } = useParams()
@@ -17,7 +16,7 @@ export function ProductPage({ serverUp }: { serverUp: boolean }) {
     queryKey: ['product', slug],
     queryFn: ({ signal }) => fetchProduct(slug, signal),
     enabled: serverUp,
-    retry: (failures, error) => !isNotFound(error) && failures < 3, // asking again won't make it exist
+    retry: retryUnlessNotFound,
   })
 
   if (data) return <Details product={data} />
@@ -54,7 +53,8 @@ export function ProductPage({ serverUp }: { serverUp: boolean }) {
 }
 
 function Details({ product }: { product: ProductDetails }) {
-  const cheapest = product.offers.at(0)
+  // Sorted by price, so the first one with a key is the cheapest you can buy.
+  const cheapest = product.offers.find((offer) => offer.stock > 0)
   return (
     <>
       <div className="flex flex-col gap-gutter sm:flex-row sm:items-start">
@@ -87,8 +87,12 @@ function Details({ product }: { product: ProductDetails }) {
               <p className="text-price font-extrabold">
                 {formatPrice(cheapest.priceCents, cheapest.currency)}
               </p>
+              <div className="mt-4">
+                <AddToCartButton offer={cheapest} />
+              </div>
             </div>
           )}
+          {!cheapest && product.offers.length > 0 && <p className="mt-6 font-semibold">Sold out</p>}
         </div>
       </div>
 
@@ -96,7 +100,7 @@ function Details({ product }: { product: ProductDetails }) {
         <h2 id="offers-heading" className="text-heading font-bold">
           Offers
         </h2>
-        {cheapest ? (
+        {product.offers.length > 0 ? (
           <OffersTable offers={product.offers} />
         ) : (
           <p className="mt-4 bg-surface p-5">Nobody is selling this right now.</p>

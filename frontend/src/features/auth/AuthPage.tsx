@@ -4,7 +4,7 @@ import { Link, Navigate, useSearchParams } from 'react-router'
 import { login, register } from '../../api/auth'
 import { yellowButton } from '../../design/buttons'
 import { nextPath } from './nextPath'
-import { meKey, useAuth } from './useAuth'
+import { setUser, useAuth } from './useAuth'
 
 // The same limits as the API (backend/internal/auth/http.go).
 const MIN_PASSWORD = 8
@@ -40,11 +40,7 @@ export function AuthPage({ mode, serverUp }: { mode: keyof typeof texts; serverU
   const { user } = useAuth(serverUp)
   const submit = useMutation({
     mutationFn: text.submit,
-    onSuccess: async (newUser) => {
-      // An older "who am I" request that is still running would undo this.
-      await queryClient.cancelQueries({ queryKey: meKey })
-      queryClient.setQueryData(meKey, newUser)
-    },
+    onSuccess: (newUser) => setUser(queryClient, newUser),
   })
 
   // Signed in, just now or already before: on to the page they came for.

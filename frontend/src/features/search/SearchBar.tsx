@@ -63,7 +63,7 @@ export function SearchBar({ initialText, serverUp }: { initialText: string; serv
   }
 
   return (
-    <form role="search" onSubmit={handleSubmit} onBlur={close} className="relative flex-1">
+    <form role="search" onSubmit={handleSubmit} onBlur={close} className="relative">
       <input
         type="text"
         role="combobox"
