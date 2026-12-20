@@ -177,7 +177,8 @@ The result is only a list of product IDs, best first.
 
 One typo in a short word changes many of its trigrams: "mincraft" scores 0.58 and "hadse" 0.5. So if
 nothing is found, `Search` tries once more with `typoSQL`, which accepts 0.5. It only runs after the normal
-search found nothing, so a good search never gets weaker results next to it.
+search found nothing, so a good search never gets weaker results next to it. The API's answer then has
+`similar: true`, and the page says "No exact match, showing similar results" above the products.
 
 ### Words that aren't in the title
 

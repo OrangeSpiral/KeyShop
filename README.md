@@ -79,7 +79,7 @@ first report has an effect. The simulated payment sits behind an interface, so a
 replace it.
 
 **Search forgives typos.** PostgreSQL compares groups of three letters, so `eldn ring` still looks like
-"Elden Ring". If nothing is found, it tries again less strictly, which finds `mincraft`. A list of
+"Elden Ring". If nothing is found, it tries again less strictly, which finds `mincraft`, and says that there was no exact match. A list of
 nicknames covers `gta 5`, and in `hades steam key` the word "steam" becomes a filter.
 
 **The homepage comes from the database.** One table says which blocks there are and in what order. The API
@@ -154,7 +154,7 @@ Without `TEST_DATABASE_URL`, the tests that need a database are skipped.
 
 ## What was checked
 
-There are 75 Go tests and 94 frontend tests, and all of them pass. The Go tests use a real PostgreSQL. They
+There are 76 Go tests and 94 frontend tests, and all of them pass. The Go tests use a real PostgreSQL. They
 cover nearly all criteria in [PLAN.md §4](PLAN.md#4-acceptance-criteria-deep-features--cold-start). These were
 checked by hand:
 
@@ -172,7 +172,7 @@ Switching homepage blocks off and changing their order (H2, H3) is tested on the
 ## Known limits
 
 - **Search** still misses some typos, such as `sekrio` and `godofwar`. For a game that isn't sold here, it
-  can show one with a similar name.
+  can show one with a similar name, with a note that there was no exact match.
 - **Reservations and logins have no limit.** One account could reserve many keys without paying, and
   passwords can be tried without a pause. A real shop has to prevent both.
 - **If the server falls asleep while a page is open**, the next click waits without showing the banner.

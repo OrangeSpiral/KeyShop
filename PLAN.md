@@ -109,7 +109,8 @@ modules import each other only through their exported interfaces.
   store filter, so `q` combines with platform, region, price, counts and paging.
 - Ranking: exact prefix match > `word_similarity` > `similarity`, with a minimum threshold (0.6).
 - **Bigger typos**: only if nothing is found, it searches once more with a threshold of 0.5 (`mincraft`, `hadse`).
-  Good matches never get weaker ones next to them.
+  Good matches never get weaker ones next to them. The API then sends `similar: true`, and the page says
+  "No exact match, showing similar results".
 - A `product_aliases` table (`"gta 5"` → Grand Theft Auto V, `"rdr2"` → Red Dead Redemption 2)
   covers what trigrams can't.
 - Endpoints: `GET /api/search/suggest?q=` (top 6, for the header dropdown, debounced
@@ -329,6 +330,7 @@ GET  /api/homepage
 GET  /api/products?q=&platform=&region=&type=&genre=&price_min=&price_max=&sort=relevance|price_asc|price_desc|newest|popular&page=
      → { items, total, pageSize, facets: { platform: [{value,count}], region: [{value,count}] }, genres: [..],
          searchedAs?: { text, platforms } }   only when q had a platform word that became a filter
+         similar?: true   only when nothing matched q well and the items just look like it
      platform, region, type and genre can repeat (platform=steam&platform=xbox). Prices are whole euros.
      Each facet's counts ignore its own selection. sort=popular uses the sales counter.
      The default sort is popular, or relevance ("Best match") when there is a q.
