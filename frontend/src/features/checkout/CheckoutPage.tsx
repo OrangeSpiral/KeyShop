@@ -9,12 +9,13 @@ import { CartLineRow } from '../cart/CartLineRow'
 import { EmptyCart } from '../cart/EmptyCart'
 import { OrderSummary } from '../cart/OrderSummary'
 import { offersKey, useCartLines } from '../cart/useCartLines'
+import { WaitingOrder } from '../cart/WaitingOrder'
 import { CheckoutSteps } from './CheckoutSteps'
 
 // The last look at the order. Placing it reserves the keys, and then the
 // payment provider's page takes over.
 export function CheckoutPage() {
-  const { lines, isError, retry } = useCartLines(true)
+  const { lines, waiting, isError, retry } = useCartLines(true)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   // Not order.isPending: that changes a moment after the click, and a fast second
@@ -39,6 +40,7 @@ export function CheckoutPage() {
   return (
     <>
       <CheckoutSteps current={2} />
+      {waiting && <WaitingOrder order={waiting} />}
       <div className="flex flex-col gap-gutter lg:grid lg:grid-cols-with-panel lg:items-start">
         <div className="bg-row p-5">
           <div className="flex items-center justify-between gap-4">

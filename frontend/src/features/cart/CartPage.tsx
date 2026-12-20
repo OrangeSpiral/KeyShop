@@ -10,9 +10,10 @@ import { removeFromCart, setQuantity } from './cartStore'
 import { EmptyCart } from './EmptyCart'
 import { OrderSummary } from './OrderSummary'
 import { useCartLines } from './useCartLines'
+import { WaitingOrder } from './WaitingOrder'
 
 export function CartPage({ serverUp }: { serverUp: boolean }) {
-  const { lines, isError, retry } = useCartLines(serverUp)
+  const { lines, waiting, isError, retry } = useCartLines(serverUp)
 
   if (!lines) {
     return isError ? <LoadError text="Couldn't load your cart." onRetry={retry} /> : <LoadingBox />
@@ -24,6 +25,7 @@ export function CartPage({ serverUp }: { serverUp: boolean }) {
   return (
     <>
       <CheckoutSteps current={1} />
+      {waiting && <WaitingOrder order={waiting} />}
       <div className="flex flex-col gap-gutter lg:grid lg:grid-cols-with-panel lg:items-start">
         <div className="bg-row p-5">
           <h1 className="text-section font-extrabold">My cart</h1>
@@ -50,7 +52,9 @@ export function CartPage({ serverUp }: { serverUp: boolean }) {
                 Proceed to checkout
               </button>
               <p role="alert" className="mt-4 font-semibold text-region-other">
-                Change or remove the marked items first.
+                {waiting
+                  ? `Pay for order ${waiting.id}, or remove the marked items.`
+                  : 'Change or remove the marked items first.'}
               </p>
             </>
           ) : (

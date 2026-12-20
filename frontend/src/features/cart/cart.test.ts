@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { CartOffer } from '../../api/orders'
-import { cartLines, parseCart, totalCents } from './cart'
+import type { CartOffer, Order } from '../../api/orders'
+import { cartLines, findWaitingOrder, parseCart, totalCents } from './cart'
 
 const offer = (id: number, stock: number): CartOffer => ({
   id,
@@ -19,6 +19,33 @@ const offer = (id: number, stock: number): CartOffer => ({
     currency: 'EUR',
     offersCount: 1,
   },
+})
+
+const order = (id: number, status: Order['status'], offerIds: number[]): Order => ({
+  id,
+  status,
+  totalCents: 500,
+  currency: 'EUR',
+  createdAt: '2026-12-20T10:00:00Z',
+  reservedUntil: '2026-12-20T10:15:00Z',
+  paymentId: id,
+  items: offerIds.map((offerId) => ({
+    offerId,
+    title: 'Game',
+    platform: 'steam',
+    region: 'global',
+    unitPriceCents: 250,
+    quantity: 2,
+  })),
+})
+
+describe('findWaitingOrder', () => {
+  it('finds the newest unpaid order with something from the cart', () => {
+    const orders = [order(9, 'paid', [1]), order(8, 'pending', [7]), order(7, 'pending', [1, 2]), order(6, 'pending', [1])]
+    expect(findWaitingOrder([{ offerId: 1, quantity: 1 }], orders)?.id).toBe(7)
+    expect(findWaitingOrder([{ offerId: 5, quantity: 1 }], orders)).toBeUndefined()
+    expect(findWaitingOrder([], orders)).toBeUndefined()
+  })
 })
 
 describe('parseCart', () => {
@@ -62,6 +89,16 @@ describe('cartLines', () => {
       'This is no longer for sale.',
     ])
     expect(lines.map((line) => line.offer?.id)).toEqual([1, 2, 3, undefined])
+  })
+
+  it('says when the missing keys are in your own unpaid order', () => {
+    const cart = [1, 2, 3].map((offerId) => ({ offerId, quantity: 2 }))
+    const lines = cartLines(cart, [offer(1, 0), offer(2, 0), offer(3, 5)], order(8, 'pending', [1, 3]))
+    expect(lines.map((line) => line.problem)).toEqual([
+      'Reserved for you in order 8.',
+      'Sold out.', // not in that order
+      undefined, // in that order, but there are enough others
+    ])
   })
 
   it('adds up quantity × price', () => {

@@ -6,12 +6,12 @@ import { formatDate } from '../../design/formatDate'
 import { formatPrice } from '../../design/formatPrice'
 import { LoadError } from '../../design/LoadError'
 import { LoadingBox } from '../../design/LoadingBox'
-import { ordersKey } from './orderKeys'
+import { orderListKey } from './orderKeys'
 import { statusColors, statusNames } from './statusTexts'
 
 export function OrdersPage() {
   const { data, isError, refetch } = useQuery({
-    queryKey: [...ordersKey, 'list'],
+    queryKey: orderListKey,
     queryFn: ({ signal }) => fetchOrders(signal),
   })
 

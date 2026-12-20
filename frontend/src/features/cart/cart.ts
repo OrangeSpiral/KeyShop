@@ -1,4 +1,4 @@
-import type { CartOffer } from '../../api/orders'
+import type { CartOffer, Order } from '../../api/orders'
 
 export type CartItem = { offerId: number; quantity: number }
 
@@ -41,16 +41,30 @@ function isCartItem(value: unknown): value is CartItem {
 // problem says why this line can't be bought.
 export type CartLine = CartItem & { offer?: CartOffer; problem?: string }
 
+const hasOffer = (order: Order, offerId: number) => order.items.some((item) => item.offerId === offerId)
+
+// The newest order that isn't paid yet and has something from the cart in it.
+// orders: newest first, as the API sends them.
+export function findWaitingOrder(cart: CartItem[], orders: Order[]): Order | undefined {
+  return orders.find(
+    (order) => order.status === 'pending' && cart.some((item) => hasOffer(order, item.offerId)),
+  )
+}
+
 // Puts the cart next to what the API says about its offers now.
-export function cartLines(cart: CartItem[], offers: CartOffer[]): CartLine[] {
+export function cartLines(cart: CartItem[], offers: CartOffer[], waiting?: Order): CartLine[] {
   return cart.map((item) => {
     const offer = offers.find((o) => o.id === item.offerId)
-    return { ...item, offer, problem: findProblem(item.quantity, offer) }
+    return { ...item, offer, problem: findProblem(item.quantity, offer, waiting) }
   })
 }
 
-function findProblem(quantity: number, offer?: CartOffer): string | undefined {
+function findProblem(quantity: number, offer?: CartOffer, waiting?: Order): string | undefined {
   if (!offer) return 'This is no longer for sale.'
+  // The missing keys may be the ones this buyer has reserved.
+  if (offer.stock < quantity && waiting && hasOffer(waiting, offer.id)) {
+    return `Reserved for you in order ${waiting.id}.`
+  }
   if (offer.stock === 0) return 'Sold out.'
   if (offer.stock < quantity) return `Only ${offer.stock} left.`
   return undefined
