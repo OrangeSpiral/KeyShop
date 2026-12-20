@@ -72,7 +72,14 @@ func TestSearchFindsTheRightGame(t *testing.T) {
 		{"baldurs gate", "Baldur's Gate 3"},             // apostrophe left out
 		{"spiderman", "Marvel's Spider-Man Remastered"}, // hyphen left out
 		{"rdr2", "Red Dead Redemption 2"},               // alias
-		{"ha", "Hades"},                                 // two letters, the least the dropdown asks for
+		// Bigger typos, which only the second try finds.
+		{"mincraft", "Minecraft"},
+		{"minecarft", "Minecraft"},
+		{"hadse", "Hades"},
+		{"starfeild", "Starfield"},
+		{"wicher", "The Witcher 3: Wild Hunt"},
+		{"stardw valey", "Stardew Valley"},
+		{"ha", "Hades"}, // two letters, the least the dropdown asks for
 	}
 	for _, tt := range tests {
 		t.Run(tt.query, func(t *testing.T) {
@@ -93,7 +100,8 @@ func TestSearchFindsTheRightGame(t *testing.T) {
 // S2: nonsense finds nothing.
 func TestSearchNonsenseFindsNothing(t *testing.T) {
 	tx := seeded(t)
-	for _, query := range []string{"zzqxv", "qwrtpsdf", "!!!", "'", "%", "_"} {
+	// The words are games we don't sell: the second try may not find something else for them.
+	for _, query := range []string{"zzqxv", "qwrtpsdf", "!!!", "'", "%", "_", "fortnite", "valorant", "rocket league"} {
 		if got := search(t, tx, query, catalog.Filter{}); len(got) != 0 {
 			t.Errorf("%q found %q", query, titles(got))
 		}
@@ -126,6 +134,7 @@ func TestSearchWithExtraWords(t *testing.T) {
 		{"ps5 eldn ring", "Elden Ring", "psn"},         // typo, and the platform first
 		{"steam gift card", "Steam Wallet Gift Card 10 EUR", "steam"},
 		{"xbox game pass", "Xbox Game Pass Ultimate 1 Month", "xbox"},
+		{"mincraft xbox", "Minecraft", "xbox"}, // bigger typo
 		{"nintendo switch online", "Nintendo Switch Online 1 Month", "nintendo"},
 	}
 	for _, tt := range tests {

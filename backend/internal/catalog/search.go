@@ -53,13 +53,18 @@ func Search(ctx context.Context, db DB, text string) (Found, error) {
 		return found, err
 	}
 
-	shorter := withoutExtraWords(found.Text)
-	if shorter == "" || shorter == found.Text {
-		return found, nil
+	text = found.Text
+	if shorter := withoutExtraWords(text); shorter != "" && shorter != text {
+		text = shorter
+		if found.IDs, err = findIDs(ctx, db, text); err != nil || len(found.IDs) > 0 {
+			found.Text = text
+			return found, err
+		}
 	}
-	ids, err := findIDs(ctx, db, shorter)
-	if len(ids) > 0 {
-		found.IDs, found.Text = ids, shorter
+
+	// Still nothing: maybe it has a bigger typo.
+	if found.IDs, err = queryIDs(ctx, db, typoSQL, text, typoLimit); len(found.IDs) > 0 {
+		found.Text = text
 	}
 	return found, err
 }
@@ -122,10 +127,30 @@ FROM matches
 GROUP BY id
 ORDER BY bool_or(is_start) DESC, max(part_score) DESC, max(whole_score) DESC, id`
 
+// typoLimit is how much of a title has to look like the search text if the normal
+// limit of 0.6 finds nothing. One typo in a short word changes many of its trigrams:
+// "mincraft" scores 0.58 and "hadse" 0.5. Much lower, and it finds unrelated games.
+const typoLimit = 0.5
+
+// typoSQL is the second try, for bigger typos. It only runs when searchSQL found
+// nothing, so good matches never get worse ones next to them.
+const typoSQL = `
+WITH q AS (
+	SELECT catalog.search_text($1) AS text
+)
+SELECT p.id
+FROM q JOIN catalog.products p ON word_similarity(q.text, p.search_title) >= $2
+ORDER BY word_similarity(q.text, p.search_title) DESC, similarity(q.text, p.search_title) DESC, p.id`
+
 // findIDs returns the IDs of the products that match the text, best match first.
-// The list is empty, not nil, if nothing matches: see Filter.IDs.
 func findIDs(ctx context.Context, db DB, text string) ([]int64, error) {
-	rows, err := db.Query(ctx, searchSQL, text)
+	return queryIDs(ctx, db, searchSQL, text)
+}
+
+// queryIDs runs one of the searches above. The list is empty, not nil, if nothing
+// matches: see Filter.IDs.
+func queryIDs(ctx context.Context, db DB, sql string, args ...any) ([]int64, error) {
+	rows, err := db.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, fmt.Errorf("search products: %w", err)
 	}

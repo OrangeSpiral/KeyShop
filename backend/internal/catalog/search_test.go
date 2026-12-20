@@ -32,6 +32,9 @@ func TestListWithSearch(t *testing.T) {
 	}{
 		{"whole title before longer titles", "q=elden", "elden-steam elden-psn elden-latam elden-dlc"},
 		{"typo", "q=witchr", "witcher-steam witcher-xbox"},
+		{"bigger typo", "q=witcehr", "witcher-steam witcher-xbox"},
+		{"bigger typo with extra words", "q=witcehr+key", "witcher-steam witcher-xbox"},
+		{"bigger typo with a platform word", "q=witcehr+xbox", "witcher-xbox"},
 		{"spaces around it", "q=+witcher+", "witcher-steam witcher-xbox"},
 		{"alias", "q=tw3", "witcher-steam witcher-xbox"},
 		{"start of an alias", "q=tw", "witcher-steam witcher-xbox"},
