@@ -38,6 +38,9 @@ type listResponse struct {
 
 	// Only there if a platform word in q was used as a filter.
 	SearchedAs *searchedAs `json:"searchedAs,omitempty"`
+
+	// True if nothing matched q well, so the items only look like it.
+	Similar bool `json:"similar,omitempty"`
 }
 
 // searchedAs says how a search was understood: "hades steam" is the text
@@ -83,6 +86,7 @@ func ListHandler(db DB, sales Sales) http.HandlerFunc {
 				return
 			}
 			f.IDs = found.IDs
+			res.Similar = found.Similar
 			// A platform chosen in the filters wins over one named in the text.
 			if f.Platforms == nil && found.Platforms != nil {
 				f.Platforms = found.Platforms

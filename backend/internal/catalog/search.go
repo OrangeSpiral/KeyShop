@@ -41,6 +41,7 @@ type Found struct {
 	IDs       []int64  // the matching products, best first; empty, not nil, if there are none
 	Text      string   // the text that was searched for, without the words that were left out
 	Platforms []string // the platforms named in the text; nil if there were none
+	Similar   bool     // nothing matched well, so these only look like the text
 }
 
 // Search finds products by a text that may also name a platform: "hades steam
@@ -64,7 +65,7 @@ func Search(ctx context.Context, db DB, text string) (Found, error) {
 
 	// Still nothing: maybe it has a bigger typo.
 	if found.IDs, err = queryIDs(ctx, db, typoSQL, text, typoLimit); len(found.IDs) > 0 {
-		found.Text = text
+		found.Text, found.Similar = text, true
 	}
 	return found, err
 }

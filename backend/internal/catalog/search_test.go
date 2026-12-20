@@ -85,6 +85,23 @@ func TestListSearchedAs(t *testing.T) {
 	}
 }
 
+// The page uses similar to say that there was no exact match.
+func TestListSimilar(t *testing.T) {
+	tx := withFixture(t)
+	for query, want := range map[string]bool{
+		"q=witcehr":      true, // only the second try finds it
+		"q=witcehr+xbox": true,
+		"q=witcher":      false,
+		"q=witchr":       false, // a typo the normal search forgives
+		"q=zzqxv":        false, // finds nothing at all
+		"":               false,
+	} {
+		if _, body := get(t, tx, query); body.Similar != want {
+			t.Errorf("%q: similar = %v, want %v", query, body.Similar, want)
+		}
+	}
+}
+
 func TestSplitPlatforms(t *testing.T) {
 	tests := []struct {
 		text, rest string
