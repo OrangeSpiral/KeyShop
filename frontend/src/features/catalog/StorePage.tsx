@@ -115,6 +115,11 @@ export function StorePage({ serverUp }: { serverUp: boolean }) {
 
           {data ? (
             <div className={isPlaceholderData ? 'opacity-50' : ''}>
+              {data.similar && data.items.length > 0 && (
+                <p role="status" className="mt-6 bg-surface p-5">
+                  No exact match, showing similar results
+                </p>
+              )}
               <Products items={data.items} total={data.total} query={query} />
               <Pagination
                 page={query.page}

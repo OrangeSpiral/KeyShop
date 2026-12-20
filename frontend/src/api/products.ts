@@ -59,6 +59,8 @@ export type ProductList = {
   genres: string[]
   // Only there if a platform word in the search was used as a filter.
   searchedAs?: { text: string; platforms: Platform[] }
+  // Only there if nothing matched the search well, so the items just look like it.
+  similar?: boolean
 }
 
 // query: the filters, sort and page as a query string, see storeQuery.ts.
