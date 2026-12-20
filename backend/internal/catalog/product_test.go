@@ -14,11 +14,16 @@ type fakeStock map[int64]int
 
 func (s fakeStock) Stock(context.Context, []int64) (map[int64]int, error) { return s, nil }
 
+// fakeDeals has a fixed deal for some offers.
+type fakeDeals map[int64]Deal
+
+func (d fakeDeals) DealsFor(context.Context, map[int64]int64) (map[int64]Deal, error) { return d, nil }
+
 // getProduct calls GET /api/products/{slug} through a router, which fills in {slug}.
 func getProduct(t *testing.T, db DB, slug string) (*httptest.ResponseRecorder, ProductDetails) {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.Handle("GET /api/products/{slug}", ProductHandler(db, fakeStock{}))
+	mux.Handle("GET /api/products/{slug}", ProductHandler(db, fakeStock{}, fakeDeals{}))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/products/"+slug, nil))
 	var body ProductDetails
@@ -78,5 +83,27 @@ func TestProductUnknownSlugIs404(t *testing.T) {
 	want := `{"error":{"code":"not_found","message":"no such product"}}` + "\n"
 	if rec.Code != http.StatusNotFound || rec.Body.String() != want {
 		t.Errorf("got %d %s, want 404 %s", rec.Code, rec.Body, want)
+	}
+}
+
+func TestProductShowsDeals(t *testing.T) {
+	tx := withFixture(t)
+	// Witcher on Steam costs 7.50 at seller B and 9.00 at seller A.
+	if _, err := tx.Exec(context.Background(), `UPDATE catalog.offers SET id = price_cents WHERE product_id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/", nil)
+	r.SetPathValue("slug", "witcher-steam")
+	ProductHandler(tx, fakeStock{}, fakeDeals{750: {OldPriceCents: 1000, DiscountPct: 25}})(rec, r)
+	var product ProductDetails
+	if err := json.Unmarshal(rec.Body.Bytes(), &product); err != nil {
+		t.Fatal(err)
+	}
+	if deal := product.Offers[0].Deal; deal == nil || deal.OldPriceCents != 1000 || deal.DiscountPct != 25 {
+		t.Errorf("first offer's deal = %+v, want 10.00 and 25%%", deal)
+	}
+	if deal := product.Offers[1].Deal; deal != nil {
+		t.Errorf("second offer's deal = %+v, want none", deal)
 	}
 }

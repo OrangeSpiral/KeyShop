@@ -48,4 +48,13 @@ func TestDeals(t *testing.T) {
 	if got := fetch(`{"limit": 1}`); len(got) != 1 {
 		t.Errorf("limit 1 gave %d deals", len(got))
 	}
+
+	// The product page asks about its own offers: 12 has a deal, 13's is over and 99 has none.
+	deals, err := block.DealsFor(context.Background(), map[int64]int64{12: 2000, 13: 3000, 99: 500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := deals[12]; len(deals) != 1 || d.OldPriceCents != 2500 || d.DiscountPct != 20 || !d.EndsAt.Equal(got[0].EndsAt) {
+		t.Errorf("got %+v, want only offer 12, the same as on the homepage", deals)
+	}
 }

@@ -55,7 +55,7 @@ func TestProductShowsStock(t *testing.T) {
 		rec := httptest.NewRecorder()
 		r := httptest.NewRequest("GET", "/", nil)
 		r.SetPathValue("slug", "witcher-xbox")
-		ProductHandler(tx, fakeStock{500: stock})(rec, r)
+		ProductHandler(tx, fakeStock{500: stock}, fakeDeals{})(rec, r)
 		var product ProductDetails
 		if err := json.Unmarshal(rec.Body.Bytes(), &product); err != nil {
 			t.Fatal(err)

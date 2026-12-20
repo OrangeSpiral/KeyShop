@@ -18,8 +18,9 @@ type DB interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-// Deals fills the "deals" block. This module only knows the discounts; the
-// product and its price come from the catalog.
+// Deals fills the "deals" block, and tells the product page which offers have a
+// discount. This module only knows the discounts; the product and its price come
+// from the catalog.
 type Deals struct {
 	DB      DB
 	Catalog catalog.Reader
@@ -57,13 +58,9 @@ func (d Deals) Fetch(ctx context.Context, config json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := d.DB.Query(ctx, runningDealsSQL)
+	running, err := d.running(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("query deals: %w", err)
-	}
-	running, err := pgx.CollectRows(rows, pgx.RowToStructByPos[dealRow])
-	if err != nil {
-		return nil, fmt.Errorf("read deals: %w", err)
+		return nil, err
 	}
 
 	var offerIDs []int64
@@ -91,6 +88,40 @@ func (d Deals) Fetch(ctx context.Context, config json.RawMessage) (any, error) {
 		})
 	}
 	return dealsData{Deals: deals}, nil
+}
+
+// DealsFor returns the running deals of these offers. prices has each offer's price,
+// and both maps go by offer ID.
+func (d Deals) DealsFor(ctx context.Context, prices map[int64]int64) (map[int64]catalog.Deal, error) {
+	running, err := d.running(ctx)
+	if err != nil {
+		return nil, err
+	}
+	deals := map[int64]catalog.Deal{}
+	for _, row := range running {
+		if price, ok := prices[row.OfferID]; ok {
+			deals[row.OfferID] = catalog.Deal{
+				OldPriceCents: oldPrice(price, row.DiscountPct),
+				DiscountPct:   row.DiscountPct,
+				EndsAt:        row.EndsAt.UTC(),
+			}
+		}
+	}
+	return deals, nil
+}
+
+// running reads the deals that haven't ended, the first to end first. There are only
+// a few, so it always reads them all.
+func (d Deals) running(ctx context.Context) ([]dealRow, error) {
+	rows, err := d.DB.Query(ctx, runningDealsSQL)
+	if err != nil {
+		return nil, fmt.Errorf("query deals: %w", err)
+	}
+	running, err := pgx.CollectRows(rows, pgx.RowToStructByPos[dealRow])
+	if err != nil {
+		return nil, fmt.Errorf("read deals: %w", err)
+	}
+	return running, nil
 }
 
 // oldPrice is the price before a discount: €15 after 25% off was €20.

@@ -67,17 +67,18 @@ func run() error {
 	products := catalog.Reader{DB: pool}
 	shop := checkout.Service{DB: pool, Catalog: products, Sales: sales,
 		Provider: checkout.FakeProvider{}, Cipher: keyCipher, Now: time.Now}
+	deals := promo.Deals{DB: pool, Catalog: products}
 	blocks := map[string]homepage.BlockProvider{
 		"hero_banner":  marketing.HeroBanner{DB: pool},
 		"best_sellers": analytics.BestSellers{Sales: sales, Catalog: products},
-		"deals":        promo.Deals{DB: pool, Catalog: products},
+		"deals":        deals,
 	}
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/health", health.Handler(db.NewReady(pool), 2*time.Second))
 	mux.Handle("GET /api/homepage", homepage.Handler(pool, blocks))
 	mux.Handle("GET /api/products", catalog.ListHandler(pool, sales))
-	mux.Handle("GET /api/products/{slug}", catalog.ProductHandler(pool, shop))
+	mux.Handle("GET /api/products/{slug}", catalog.ProductHandler(pool, shop, deals))
 	mux.Handle("GET /api/offers", catalog.OffersHandler(pool, shop))
 	mux.Handle("GET /api/search/suggest", catalog.SuggestHandler(pool))
 	mux.Handle("GET /api/covers/{file}", catalog.CoverHandler(pool))

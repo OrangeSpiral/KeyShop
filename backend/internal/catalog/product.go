@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -33,7 +34,22 @@ type Offer struct {
 	PriceCents int64  `json:"priceCents"`
 	Currency   string `json:"currency"`
 	Seller     Seller `json:"seller"`
-	Stock      int    `json:"stock"` // keys that can be bought now; ProductHandler fills it in
+	Stock      int    `json:"stock"`          // keys that can be bought now; ProductHandler fills it in
+	Deal       *Deal  `json:"deal,omitempty"` // only if there is one; ProductHandler fills it in
+}
+
+// Deal is the discount that is already in an offer's price.
+type Deal struct {
+	OldPriceCents int64     `json:"oldPriceCents"`
+	DiscountPct   int64     `json:"discountPct"`
+	EndsAt        time.Time `json:"endsAt"`
+}
+
+// Deals says which offers have a discount now. The deals belong to another module,
+// which main.go passes in.
+type Deals interface {
+	// DealsFor takes prices by offer ID and returns the deals by offer ID.
+	DealsFor(ctx context.Context, prices map[int64]int64) (map[int64]Deal, error)
 }
 
 // Seller is the part of a seller that buyers see next to an offer.
@@ -103,7 +119,7 @@ func offers(ctx context.Context, db DB, productID int64) ([]Offer, error) {
 }
 
 // ProductHandler serves GET /api/products/{slug}.
-func ProductHandler(db DB, stock Stock) http.HandlerFunc {
+func ProductHandler(db DB, stock Stock, deals Deals) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		product, err := Get(r.Context(), db, r.PathValue("slug"))
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -115,16 +131,26 @@ func ProductHandler(db DB, stock Stock) http.HandlerFunc {
 			return
 		}
 		var offerIDs []int64
+		prices := map[int64]int64{}
 		for _, o := range product.Offers {
 			offerIDs = append(offerIDs, o.ID)
+			prices[o.ID] = o.PriceCents
 		}
 		inStock, err := stock.Stock(r.Context(), offerIDs)
 		if err != nil {
 			writeInternalError(w, r, err)
 			return
 		}
+		running, err := deals.DealsFor(r.Context(), prices)
+		if err != nil {
+			writeInternalError(w, r, err)
+			return
+		}
 		for i, o := range product.Offers {
 			product.Offers[i].Stock = inStock[o.ID]
+			if deal, ok := running[o.ID]; ok {
+				product.Offers[i].Deal = &deal
+			}
 		}
 		httpx.WriteJSON(w, http.StatusOK, product)
 	}
