@@ -164,6 +164,7 @@ checked by hand:
 | The error and **Retry** button if the server never answers (W3) | Local |
 | Search suggestions with the keyboard, and a slow old answer not replacing a new one (S3, S4) | Live |
 | Suggestions answer within 100 ms (S6): 95% took under 5 ms | Local |
+| A full purchase, up to seeing the key (C5) | Live |
 | Signing in on the way to checkout and keeping the cart (C1) | Local |
 | Leaving the payment page, coming back, declining, and paying | Local |
 
