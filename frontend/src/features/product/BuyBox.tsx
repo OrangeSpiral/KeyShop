@@ -1,8 +1,10 @@
 import { useNavigate } from 'react-router'
 import type { Offer } from '../../api/products'
 import { outlineButton, yellowButton } from '../../design/buttons'
+import { EndsIn, OldPrice } from '../../design/DealInfo'
 import { formatPrice } from '../../design/formatPrice'
 import { Icon } from '../../design/Icon'
+import { isRunning, useNow } from '../../design/useNow'
 import { MAX_ITEMS } from '../cart/cart'
 import { addToCart, useCart } from '../cart/cartStore'
 
@@ -20,7 +22,9 @@ export function BuyBox({ offers }: { offers: Offer[] }) {
   return (
     <div className="bg-panel p-5">
       <p className="text-meta font-extrabold text-cta uppercase">Best price</p>
-      <p className="mt-4 text-heading font-extrabold">{formatPrice(best.priceCents, best.currency)}</p>
+      <div className="mt-4">
+        <Price offer={best} />
+      </div>
       <p className="mt-1 text-small text-fg-soft">Sold by {best.seller.name}</p>
       <BuyButtons offer={best} />
       {others.length > 0 && (
@@ -33,6 +37,19 @@ export function BuyBox({ offers }: { offers: Offer[] }) {
         </a>
       )}
     </div>
+  )
+}
+
+// The price, with the discount if the offer has one.
+function Price({ offer }: { offer: Offer }) {
+  const now = useNow()
+  const deal = offer.deal && isRunning(offer.deal, now) ? offer.deal : undefined
+  return (
+    <>
+      {deal && <OldPrice deal={deal} currency={offer.currency} />}
+      <p className="text-heading font-extrabold">{formatPrice(offer.priceCents, offer.currency)}</p>
+      {deal && <EndsIn deal={deal} now={now} />}
+    </>
   )
 }
 

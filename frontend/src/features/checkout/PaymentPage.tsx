@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams } from 'react-router'
 import { isNotFound, retryUnlessNotFound } from '../../api/client'
 import { confirmPayment, fetchPayment, type Payment } from '../../api/orders'
 import { outlineButton, yellowButton } from '../../design/buttons'
+import { formatTime } from '../../design/formatDate'
 import { formatPrice } from '../../design/formatPrice'
 import { LoadError } from '../../design/LoadError'
 import { LoadingBox } from '../../design/LoadingBox'
@@ -83,9 +84,4 @@ function PayOrDecline({ payment, onError }: { payment: Payment; onError: () => v
       </div>
     </>
   )
-}
-
-// In the visitor's own time zone: "14:05".
-function formatTime(time: string): string {
-  return new Date(time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 }

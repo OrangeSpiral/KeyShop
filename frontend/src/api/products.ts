@@ -17,12 +17,20 @@ export type Product = {
   offersCount: number
 }
 
+// The discount that is already in an offer's price.
+export type Deal = {
+  oldPriceCents: number
+  discountPct: number
+  endsAt: string // a UTC time, "2026-12-21T10:00:00Z"
+}
+
 export type Offer = {
   id: number
   priceCents: number
   currency: string
   seller: { name: string; rating: number; salesCount: number }
   stock: number // keys that can be bought now
+  deal?: Deal
 }
 
 // Everything the product page shows.

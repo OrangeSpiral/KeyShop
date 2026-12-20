@@ -1,4 +1,5 @@
 import type { Offer } from '../../api/products'
+import { OldPrice } from '../../design/DealInfo'
 import { formatPrice } from '../../design/formatPrice'
 import { AddToCartButton } from '../cart/AddToCartButton'
 
@@ -26,7 +27,10 @@ export function OffersList({ offers }: { offers: Offer[] }) {
           </div>
           {/* On a phone, these two go to a row of their own. */}
           <div className="flex w-full items-center justify-between gap-4 sm:w-auto">
-            <p className="text-price font-extrabold">{formatPrice(offer.priceCents, offer.currency)}</p>
+            <div>
+              {offer.deal && <OldPrice deal={offer.deal} currency={offer.currency} />}
+              <p className="text-price font-extrabold">{formatPrice(offer.priceCents, offer.currency)}</p>
+            </div>
             <AddToCartButton offer={offer} />
           </div>
         </li>
