@@ -1,7 +1,7 @@
 # How the store works
 
-What happens between ticking a filter and seeing the products, as the code was on 2026-12-19
-(day 5). The example used in the first part: you are on `/store` and tick **Xbox**.
+What happens between ticking a filter and seeing the products, as the code was on 2026-12-20
+(day 7). The example used in the first part: you are on `/store` and tick **Xbox**.
 After that come [search](#how-search-works), [the product page](#how-the-product-page-works),
 [the homepage](#how-the-homepage-works), [accounts](#how-accounts-work) and
 [buying](#how-buying-works).
@@ -173,6 +173,12 @@ shares all of its own. So the two texts still look alike, even though they aren'
 
 The result is only a list of product IDs, best first.
 
+### Bigger typos
+
+One typo in a short word changes many of its trigrams: "mincraft" scores 0.58 and "hadse" 0.5. So if
+nothing is found, `Search` tries once more with `typoSQL`, which accepts 0.5. It only runs after the normal
+search found nothing, so a good search never gets weaker results next to it.
+
 ### Words that aren't in the title
 
 [search.go](../backend/internal/catalog/search.go), `Search` and `splitPlatforms`
@@ -232,6 +238,10 @@ Each offer also has its **stock**: how many keys can be bought right now. The ke
 "Sold out", and the price panel on the right
 ([BuyBox.tsx](../frontend/src/features/product/BuyBox.tsx)) shows the cheapest offer that still has one.
 **Buy now** puts that offer in the cart and opens the cart.
+
+Discounts belong to the `promo` module, so `ProductHandler` asks that one too (`DealsFor`). An offer with a
+running deal gets its old price, its percentage and its end. The page shows them with the same pieces as the
+homepage ([DealInfo.tsx](../frontend/src/design/DealInfo.tsx)).
 
 ## How the homepage works
 
@@ -392,6 +402,13 @@ free keys also takes the ones whose time is over (`keyIsFree`). So a forgotten o
 the key goes to the next buyer. If the first buyer still tries to pay, `Fulfil` sees that it is too late:
 the order becomes `expired` and the answer is `409`.
 
+### Leaving the payment page
+
+The reserved keys aren't free, so for the cart they look sold out, even to the buyer who reserved them. That is
+why [useCartLines.ts](../frontend/src/features/cart/useCartLines.ts) also gets the buyer's orders. If one of them
+isn't paid yet and has something from the cart in it (`findWaitingOrder`), the page links to its payment, and the
+line says "Reserved for you in order 14." instead of "Sold out."
+
 ### The keys
 
 [cipher.go](../backend/internal/checkout/cipher.go) and
@@ -422,8 +439,12 @@ The same thing protects the suggestions: each answer is stored under its own tex
 Postgres fills it in from the title by itself, so the two can never be out of step.
 
 **What can't search find?**
-Long searches with words we don't have in a list, such as "hades for my brother". Less than 60% of
-that looks like "Hades".
+Long searches with words we don't have in a list, such as "hades for my brother", and typos that change most
+of a word, such as "sekrio". Less than half of those looks like the title.
+
+**Why isn't the limit even lower?**
+Then games we don't sell would find something unrelated. It already happens a little: "league of legends"
+finds "The Legend of Zelda".
 
 **Why isn't "ea" a platform word?**
 It is part of titles. "EA Sports FC 26" would lose its Xbox and PlayStation versions.
@@ -506,8 +527,8 @@ not one per letter.
 |---|---|
 | [catalog_test.go](../backend/internal/catalog/catalog_test.go) | Filters, counts, sorting and pages, against a real Postgres |
 | [search_test.go (catalog)](../backend/internal/catalog/search_test.go) | Order, nicknames, search with filters, one suggestion per game |
-| [search_test.go (seed)](../backend/cmd/seed/search_test.go) | The example searches in PLAN.md (S1, S2, S5, S7), on the real demo catalog |
-| [product_test.go](../backend/internal/catalog/product_test.go) | The product page's data, and the 404 |
+| [search_test.go (seed)](../backend/cmd/seed/search_test.go) | The example searches in PLAN.md (S1, S2, S5, S7, S8), on the real demo catalog |
+| [product_test.go](../backend/internal/catalog/product_test.go) | The product page's data, its deals, and the 404 |
 | [cover_test.go](../backend/internal/catalog/cover_test.go) | Covers are valid, and the same for every version of a game |
 | [homepage_test.go (homepage)](../backend/internal/homepage/homepage_test.go) | The layout decides; failing and slow blocks are left out (H1 to H5) |
 | [homepage_test.go (seed)](../backend/cmd/seed/homepage_test.go) | Every block of the demo homepage has content |
@@ -516,10 +537,10 @@ not one per letter.
 | [auth_test.go](../backend/internal/auth/auth_test.go) | Register, login, logout, expired sessions, bad input, and that nothing secret is stored as it is |
 | [checkout_test.go](../backend/internal/checkout/checkout_test.go) | Buying, criteria C1 to C11 and H8. Two of them use ten buyers at the same moment |
 | [offers_test.go](../backend/internal/catalog/offers_test.go) | Prices and stock for the cart page |
-| [cart.test.ts](../frontend/src/features/cart/cart.test.ts) | Reading a stored cart, including a broken one, and what each line says |
+| [cart.test.ts](../frontend/src/features/cart/cart.test.ts) | Reading a stored cart, including a broken one, what each line says, and finding an unpaid order |
 | [storeQuery.test.ts](../frontend/src/features/catalog/storeQuery.test.ts) | Reading and building the URL, including bad values |
 | [moveSelection.test.ts](../frontend/src/features/search/moveSelection.test.ts) | The arrow keys in the suggestions |
 | [pageNumbers.test.ts](../frontend/src/features/catalog/pageNumbers.test.ts) | Which page numbers are shown |
 | [BlockRenderer.test.tsx](../frontend/src/features/homepage/BlockRenderer.test.tsx) | Known blocks are drawn, unknown ones skipped (H6) |
-| [formatTimeLeft.test.ts](../frontend/src/features/homepage/formatTimeLeft.test.ts) | The countdown's text |
+| [formatTimeLeft.test.ts](../frontend/src/design/formatTimeLeft.test.ts) | The countdown's text |
 | [nextPath.test.ts](../frontend/src/features/auth/nextPath.test.ts) | Login returns to the right page, and never to another site |

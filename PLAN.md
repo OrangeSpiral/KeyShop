@@ -1,6 +1,6 @@
 # Eneba Intern Assignment: Stack, Scope and Architecture Plan
 
-Status: decisions agreed 2026-12-17 (see §11). Days 1 to 5 built 2026-12-19.
+Status: decisions agreed 2026-12-17 (see §11). Days 1 to 6 built 2026-12-19, day 7 on 2026-12-20.
 
 ---
 
@@ -107,7 +107,9 @@ modules import each other only through their exported interfaces.
 - Postgres `pg_trgm` + `unaccent` on a normalized `search_title`, with a GIN trigram index.
 - It runs first and gives the matching product IDs, best first. Those IDs are then one more
   store filter, so `q` combines with platform, region, price, counts and paging.
-- Ranking: exact prefix match > `word_similarity` > `similarity`, with a minimum threshold.
+- Ranking: exact prefix match > `word_similarity` > `similarity`, with a minimum threshold (0.6).
+- **Bigger typos**: only if nothing is found, it searches once more with a threshold of 0.5 (`mincraft`, `hadse`).
+  Good matches never get weaker ones next to them.
 - A `product_aliases` table (`"gta 5"` → Grand Theft Auto V, `"rdr2"` → Red Dead Redemption 2)
   covers what trigrams can't.
 - Endpoints: `GET /api/search/suggest?q=` (top 6, for the header dropdown, debounced
@@ -127,9 +129,8 @@ modules import each other only through their exported interfaces.
 1. **Cart**: kept in **localStorage** for every visitor, signed in or not, so it survives
    reloads and signing in with nothing to merge. It holds **offer IDs + quantities** (a
    seller + price), not products. The server never stores a cart.
-2. **Checkout** (signed in only): `POST /api/checkout` receives the cart items and, in one
-   transaction: re-validates each offer (still active, enough keys) and takes prices from
-   the DB → creates the `order` (status `pending`) → **reserves keys**
+2. **Checkout** (signed in only): `POST /api/checkout` receives the cart items, checks
+   that each offer is still active and takes prices from the DB. Then, in one transaction: creates the `order` (status `pending`) → **reserves keys**
    with `SELECT … FOR UPDATE SKIP LOCKED` (keys go to `reserved` with
    `reserved_until = now() + 15 min`) → `PaymentProvider.CreatePayment(order)` → returns a
    payment ID + redirect URL. If anything is invalid it returns `409` with the details, and
@@ -151,6 +152,8 @@ modules import each other only through their exported interfaces.
 6. **Delivery**: the order page shows the keys (masked, with a reveal + copy button). Keys are
    encrypted at rest (AES-GCM, with the key from an environment variable).
 7. Order history at `/account/orders`. A `pending` order past its deadline is shown as expired.
+8. **Coming back without paying**: if the cart has an item that is also in an unpaid order, the cart and checkout
+   pages link to that order's payment, and say "Reserved for you" instead of "Sold out".
 
 ### Authentication
 
@@ -175,9 +178,8 @@ a minute. A visitor, or an evaluator, could easily think the site is broken. Mit
    banner says *"Waking up the server. Free hosting sleeps when idle, so the first load can
    take up to a minute."* It shows a spinner and the seconds elapsed. Pages render their
    skeleton loaders underneath instead of error screens.
-3. **Retry instead of failing.** While waking, the API client retries network errors and
-   `502/503/504` with backoff (1, 2, 4, 8 s… for up to ~90 s total), and pending queries
-   resume on their own once health answers. Only after ~90 s does it show an error, with a
+3. **Retry instead of failing.** The health check is repeated with backoff (1, 2, 4, 8 s… for up to
+   ~90 s total). The other requests wait until it answers, and then start on their own. Only after ~90 s does it show an error, with a
    **Retry** button.
 4. **README note**: right next to the public URL, a line saying the first visit may take up to
    a minute while the free server wakes.
@@ -241,6 +243,8 @@ cut line in §9. *Verified by*: **IT** = Go integration test against a real Post
 - **S7** `hades steam key`, `elden ring xbox` and `gta 5 steam` find their game, and only on that
   platform. `steam gift card` finds only Steam gift cards, `ea sports fc 26` still finds every
   platform, and `zzqxv steam key` still finds nothing. *IT*
+- **S8** Bigger typos find their game in the top 3: `mincraft`, `minecarft`, `hadse`, `starfeild`, `wicher`,
+  `stardw valey`. Games that aren't sold here (`fortnite`, `valorant`, `rocket league`) still find nothing. *IT*
 
 ### Checkout and key delivery
 
@@ -331,7 +335,8 @@ GET  /api/products?q=&platform=&region=&type=&genre=&price_min=&price_max=&sort=
      Anything invalid → 400
 GET  /api/products/{slug}              → product + offers (sorted by price, seller info)
                                          + the same title on other platforms and regions
-                                         Each offer has its stock: how many keys can be bought now
+                                         Each offer has its stock: how many keys can be bought now,
+                                         and its deal if one runs: { oldPriceCents, discountPct, endsAt }
 GET  /api/offers?ids=1,2               → { items } current product, seller, price and stock for the cart page.
                                          An offer that isn't sold any more is left out
 GET  /api/search/suggest?q=            → { items } (same product shape as the store)
@@ -358,12 +363,12 @@ frontend/src/
   design/         tokens.css, buttons, Icon, labels, ProductCard, loading and error boxes
   features/
     homepage/     BlockRenderer + one component per block type, ProductRow
-    catalog/      StorePage, FiltersSidebar (URL-synced), SortSelect, Pagination
+    catalog/      StorePage, FiltersSidebar (URL-synced), Pagination
     search/       SearchBar (autocomplete, keyboard nav); /search is the StorePage with a q
     product/      ProductPage, BuyBox, OffersList
-    cart/         CartPage, OrderSummary, AddToCartButton, cartStore (localStorage)
+    cart/         CartPage, OrderSummary, WaitingOrder, AddToCartButton, cartStore (localStorage)
     checkout/     CheckoutPage, PaymentPage (simulated), CheckoutSteps
-    auth/         LoginPage, RegisterPage, ProtectedRoute, useAuth
+    auth/         AuthPage (login and register), ProtectedRoute, useAuth
     orders/       OrdersPage, OrderPage (also the result of a payment; key reveal/copy)
   api/            typed fetch client (retry/backoff + wake-up state)
 ```
@@ -481,3 +486,6 @@ background jobs.
 | 2026-12-19 | Key encryption (C11) is built on day 5 with the rest of key delivery, not on day 6 |
 | 2026-12-19 | Seeding again also deletes all keys and orders. Accounts stay |
 | 2026-12-19 | The store's default sort is "Most popular", as on eneba.com, not "newest": newest put the same new game next to itself four times |
+| 2026-12-20 | A search that finds nothing is repeated with a lower threshold (0.5), because common typos like `mincraft` found nothing. Not lower: then unrelated games show up |
+| 2026-12-20 | The product page shows a running deal, with the old price and the time left, like the homepage |
+| 2026-12-20 | The cart and checkout pages show an unpaid order with the same items, because leaving the payment page made your own reservation look sold out |
